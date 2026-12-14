@@ -1,6 +1,6 @@
 # Build every src/*.cbl into an executable in bin/
 COBC      ?= cobc
-COBCFLAGS ?= -x -g -Wall -debug -I copybooks
+COBCFLAGS ?= -x -g -Wall -debug -I copybooks -save-temps=bin
 SRC       := $(wildcard src/*.cbl)
 BIN       := $(patsubst src/%.cbl,bin/%,$(SRC))
 CPY       := $(wildcard copybooks/*.cpy)
