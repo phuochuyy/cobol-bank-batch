@@ -1,0 +1,17 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Debug current COBOL program",
+      "type": "gdb",
+      "request": "launch",
+      "cobcargs": ["-x", "-I", "copybooks"],
+      "target": "${file}",
+      "cwd": "${workspaceFolder}",
+      "arguments": "",
+      "coverage": false,
+      "gdbpath": "gdb",
+      "cobcpath": "cobc"
+    }
+  ]
+}

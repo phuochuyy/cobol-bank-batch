@@ -1,0 +1,30 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    # Same GnuCOBOL (3.2) as the development machine
+    container: debian:trixie
+    steps:
+      - name: Install toolchain
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends gnucobol3 make python3 git ca-certificates
+      - uses: actions/checkout@v4
+      - name: Compiler version
+        run: cobc --version | head -1
+      - name: Build
+        run: make
+      - name: Sample data is up to date
+        run: |
+          make data
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git diff --exit-code data/
+      - name: Run end-of-day job
+        run: make eod
+      - name: Regression tests
+        run: make test

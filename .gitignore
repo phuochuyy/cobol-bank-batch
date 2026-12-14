@@ -1,0 +1,14 @@
+# Build output
+bin/
+*.so
+*.o
+*.i
+*.c.h
+*.c.l*.h
+
+# Job output
+work/
+
+# Editor / OS
+.DS_Store
+*.swp

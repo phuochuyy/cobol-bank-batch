@@ -1,0 +1,14 @@
+{
+  "files.associations": {
+    "*.cbl": "COBOL",
+    "*.cob": "COBOL",
+    "*.cpy": "COBOL"
+  },
+  "[COBOL]": {
+    "editor.rulers": [7, 11, 72, 80],
+    "editor.insertSpaces": true,
+    "editor.tabSize": 4
+  },
+  "coboleditor.copybookdirs": ["copybooks"],
+  "coboleditor.copybookexts": ["cpy", "cbl", "cob"]
+}
