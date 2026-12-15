@@ -12,3 +12,6 @@ work/
 # Editor / OS
 .DS_Store
 *.swp
+
+# Downloaded tools (COBOL Check)
+.tools/

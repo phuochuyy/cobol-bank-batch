@@ -1,15 +1,15 @@
 
 # Where is VALIDTXN called from?
 +cob-break src/sub/validtxn.cbl MOVE SPACES TO VALID-REASON-CODE
-++break validtxn.cbl:24
-Breakpoint 1: file src/sub/validtxn.cbl, line 24.
+++break validtxn.cbl:30
+Breakpoint 1: file src/sub/validtxn.cbl, line 30.
 +run 20261214
 TXNVALID: business date 20261214
 
-Breakpoint 1, VALIDTXN_ (entry=..., b_17=..., b_30=...) at src/sub/validtxn.cbl:24
-24	           MOVE SPACES TO VALID-REASON-CODE VALID-REASON-TEXT
+Breakpoint 1, VALIDTXN_ (entry=..., b_17=..., b_30=...) at src/sub/validtxn.cbl:30
+30	           MOVE SPACES TO VALID-REASON-CODE VALID-REASON-TEXT
 +backtrace 4
-#0  VALIDTXN_ (entry=..., b_17=..., b_30=...) at src/sub/validtxn.cbl:24
+#0  VALIDTXN_ (entry=..., b_17=..., b_30=...) at src/sub/validtxn.cbl:30
 #1  VALIDTXN (b_17=..., b_30=...) at validtxn.c:72
 #2  TXNVALID_ (entry=...) at txnvalid.c:723
 #3  TXNVALID () at txnvalid.c:52

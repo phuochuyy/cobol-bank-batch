@@ -6,7 +6,9 @@
 # Each step is one COBOL program. Files are bound to programs through
 # DD_<name> environment variables, the way JCL DD statements bind datasets.
 # Return codes: 0 ok, 4 warning, 8 error, 12 severe, 16 abend.
-# The job stops at the first step with RC >= 8 (like COND=(8,LE)).
+# The job stops at the first step with RC >= 8 (like COND=(8,LE)). Any other
+# code comes from a crash, not from the program: the GnuCOBOL runtime ends with
+# RC 1 after a fatal error, a signal gives 128 + n. The step counts as abended.
 #
 # STEP30 and STEP40 update files in place, so a backup is taken right before
 # each of them. A restart puts back the files as they were at that point.
@@ -116,6 +118,10 @@ for entry in "${STEPS[@]}"; do
     "$BIN/$pgm" "$BUSINESS_DATE"
     rc=$?
     set -e
+    case $rc in
+      0|4|8|12|16) ;;
+      *) echo "$pgm: crashed with exit code $rc" >&2; rc=16 ;;
+    esac
   fi
   echo "--- $step ${pgm#@} RC=$rc" | tr a-z A-Z
   (( rc > job_rc )) && job_rc=$rc

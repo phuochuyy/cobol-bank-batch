@@ -89,6 +89,8 @@ SORTED="MISMATCH TXNVALID VALID = ACCTUPDT READ"
 POSTED="MISMATCH ACCTUPDT: READ = POSTED + REJECTED"
 OPENING="MISMATCH INTCALC READ = OPENING + DEPOSITS - WITHDR - FEES"
 MASTER="MISMATCH MASTER = OPENING + ALL MOVEMENTS + INTEREST"
+JOURNAL="MISMATCH JOURNAL POSTED = DEPOSITS + WITHDR + FEES"
+PAID="MISMATCH JOURNAL INTEREST = INTCALC INTEREST"
 expect "recon: totals agree" "$(recon '')" "0 "
 # Each expression adds 1 cent or 1 record to a single total
 cent() { echo "/^$1/s/[0-9]\$/$2/"; }
@@ -100,16 +102,29 @@ expect "recon: TXNVALID REJECTED"  "$(bump 'TXNVALIDREJECTED')" "8 $ALL_READ"
 expect "recon: ACCTUPDT READ"      "$(bump 'ACCTUPDTREAD')"     "8 $SORTED|$POSTED"
 expect "recon: ACCTUPDT REJECTED"  "$(bump 'ACCTUPDTREJECTED')" "8 $POSTED"
 expect "recon: OPENING-BALANCE"    "$(bump 'ACCTUPDTOPENING')"  "8 $OPENING|$MASTER"
-expect "recon: DEPOSITS"           "$(bump 'ACCTUPDTDEPOSITS')" "8 $POSTED|$OPENING|$MASTER"
-expect "recon: WITHDRAWALS"        "$(bump 'ACCTUPDTWITHDR')"   "8 $POSTED|$OPENING|$MASTER"
-expect "recon: FEES"               "$(bump 'ACCTUPDTFEES')"     "8 $POSTED|$OPENING|$MASTER"
+expect "recon: DEPOSITS"           "$(bump 'ACCTUPDTDEPOSITS')" "8 $POSTED|$OPENING|$MASTER|$JOURNAL"
+expect "recon: WITHDRAWALS"        "$(bump 'ACCTUPDTWITHDR')"   "8 $POSTED|$OPENING|$MASTER|$JOURNAL"
+expect "recon: FEES"               "$(bump 'ACCTUPDTFEES')"     "8 $POSTED|$OPENING|$MASTER|$JOURNAL"
 expect "recon: INTCALC READ"       "$(bump 'INTCALC READ')"     "8 $OPENING"
-expect "recon: INTEREST"           "$(bump 'INTCALC INTEREST')" "8 $MASTER"
+expect "recon: INTEREST"           "$(bump 'INTCALC INTEREST')" "8 $MASTER|$PAID"
 expect "recon: record count only"  "$(recon '/^TXNVALIDREAD/s/000000109/000000110/')" "8 $ALL_READ"
 expect "recon: missing total"      "$(recon '/^ACCTUPDTFEES/d')" "8 missing total ACCTUPDTFEES"
 expect "recon: step ran twice"     "$(recon '/^INTCALC/p')" "8 repeated total INTCALC READ|repeated total INTCALC INTEREST"
 expect "recon: unknown total"      "$(recon '$s/$/\nTXNSORT READ            000000001+00000000000000001/')" "8 unknown total TXNSORT READ"
 expect "recon: damaged total"      "$(recon '/^ACCTUPDTFEES/s/000000009/00000000X/')" "8 invalid total ACCTUPDTFEES"
+# The totals are right, but the journal is not
+journal() { sed -E "$1" "$T/job/journal.dat" > "$DIR/journal"; DD_JOURNAL="$DIR/journal"; }
+journal '1d'
+expect "recon: posting not in the journal"  "$(recon '')" "8 $JOURNAL"
+journal '$d'
+expect "recon: interest not in the journal" "$(recon '')" "8 $PAID"
+journal '1p'
+expect "recon: journal record twice"        "$(recon '')" "8 $JOURNAL"
+journal '1s/^(.{26})./\1X/'
+expect "recon: unknown journal type"        "$(recon '')" "8 invalid journal record $(cut -c1-12 "$DIR/journal" | head -1)"
+DD_JOURNAL="$T/does-not-exist"
+expect "recon: missing journal"             "$(recon '')" "12 "
+DD_JOURNAL="$T/job/journal.dat"
 # The totals are right, but somebody changed the master afterwards
 DD_ACCTMAST="$T/rules/mast"
 expect "recon: different master"   "$(recon '')" "8 $MASTER"

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Replay a recorded debugging session and save what gdb prints.
 #
-#   scripts/debug-session.sh M1|M2|M3|M4|M5-brrpt|M5-recon [--prepare]
+#   scripts/debug-session.sh M1|M2|M3|M4|M5-brrpt|M5-recon|M6 [--prepare]
 #
 # --prepare only creates the input files in work/debug-session, for debugging
 # by hand (VS Code runs it before it starts the program).
@@ -45,9 +45,14 @@ case ${1:-} in
     DD_ACCTIN="$DIR/accounts.txt" earlier_step acctload ;;
   M5-recon)
     DIR=docs-debug-console/M5-recon SOURCES=(src/recon.cbl)
-    export DD_ACCTMAST="$W/m5-recon-acctmast.dat" DD_CTLTOT="$DIR/ctltot.txt"
+    export DD_ACCTMAST="$W/m5-recon-acctmast.dat" DD_CTLTOT="$DIR/ctltot.txt" DD_JOURNAL="$DIR/journal.txt"
     DD_ACCTIN="$DIR/accounts.txt" earlier_step acctload ;;
-  *) echo "usage: $0 M1|M2|M3|M4|M5-brrpt|M5-recon [--prepare]" >&2; exit 2 ;;
+  M6)
+    DIR=docs-debug-console/M6-intcalc SOURCES=(src/intcalc.cbl)
+    export DD_ACCTMAST="$W/m6-acctmast.dat" DD_JOURNAL=/dev/full DD_CTLTOT="$W/m6-ctltot.txt"
+    : > "$DD_CTLTOT"                       # INTCALC appends to it
+    DD_ACCTIN="$DIR/accounts.txt" earlier_step acctload ;;
+  *) echo "usage: $0 M1|M2|M3|M4|M5-brrpt|M5-recon|M6 [--prepare]" >&2; exit 2 ;;
 esac
 if [[ ${2:-} == --prepare ]]; then exit 0; fi
 

@@ -118,7 +118,28 @@
       "arguments": "20261214",
       "env": {
         "DD_ACCTMAST": "${workspaceFolder}/work/debug-session/m5-recon-acctmast.dat",
-        "DD_CTLTOT": "${workspaceFolder}/docs-debug-console/M5-recon/ctltot.txt"
+        "DD_CTLTOT": "${workspaceFolder}/docs-debug-console/M5-recon/ctltot.txt",
+        "DD_JOURNAL": "${workspaceFolder}/docs-debug-console/M5-recon/journal.txt"
+      },
+      "coverage": false,
+      "gdbpath": "gdb",
+      "cobcpath": "cobc"
+    },
+    {
+      // Same input as docs-debug-console/M6-intcalc: every write to the journal
+      // fails with "no space left on device", but only when it is closed
+      "name": "Debug INTCALC with a full disk",
+      "type": "gdb",
+      "request": "launch",
+      "preLaunchTask": "prepare debug session M6",
+      "cobcargs": ["-x", "-I", "${workspaceFolder}/copybooks"],
+      "target": "${workspaceFolder}/src/intcalc.cbl",
+      "cwd": "${workspaceFolder}/work/debug",
+      "arguments": "20261214",
+      "env": {
+        "DD_ACCTMAST": "${workspaceFolder}/work/debug-session/m6-acctmast.dat",
+        "DD_JOURNAL": "/dev/full",
+        "DD_CTLTOT": "${workspaceFolder}/work/debug-session/m6-ctltot.txt"
       },
       "coverage": false,
       "gdbpath": "gdb",

@@ -24,14 +24,15 @@ This is **project 1 of 2** in a portfolio. Project 2 (`cobol-bank-modernization`
 | STEP35 | (backup) | Same backup again, before STEP40 updates the files | ACCTMAST, TXNREJ, CTLTOT, JOURNAL | `backup/STEP35/` |
 | STEP40 | INTCALC | Calculate daily interest for active savings accounts | ACCTMAST | ACCTMAST, JOURNAL, CTLTOT |
 | STEP50 | BRRPT | End-of-day report with branch totals and a bank-wide total | JOURNAL, ACCTMAST | EODRPT |
-| STEP60 | RECON | Reconcile the control totals of all steps | CTLTOT, ACCTMAST | (return code) |
+| STEP60 | RECON | Reconcile the control totals of all steps | CTLTOT, ACCTMAST, JOURNAL | (return code) |
 
 Files are bound through `DD_<name>` environment variables in `scripts/run-eod.sh`, similar to DD statements in JCL.
 The business date is passed on the command line (`ACCEPT ... FROM COMMAND-LINE`), similar to `PARM=` in JCL.
 
 **Restart:** `--restart STEPnn` first undoes what the failed run changed. Restarting at STEP10–STEP30 restores
 the STEP25 backup, and at STEP35–STEP40 the STEP35 backup. STEP50 and STEP60 do not change those files, so
-nothing is restored.
+nothing is restored. When RECON reports a mismatch, restart at the step that caused it, not at STEP60:
+for example STEP40 when interest is missing from the journal.
 
 `ACCTDUMP` is a utility outside the job. It unloads the master to text in the ACCTIN layout, for checks and tests.
 
@@ -84,9 +85,12 @@ A transaction gets one code only. The rules are checked in code order and the fi
 | 4  | Warning, the job continues | Some transactions were rejected |
 | 8  | Error, the job stops | Reject rate > 10%, or reconciliation mismatch |
 | 12 | Severe error | Unexpected FILE STATUS when opening or reading a file |
-| 16 | Abend | Unforeseen error |
+| 16 | Abend | A program crashed |
 
 Every OPEN, READ, WRITE and REWRITE must check FILE STATUS.
+
+The runner turns any other exit code into RC = 16. A fatal GnuCOBOL runtime error ends with exit code 1, which would
+otherwise pass as less than a warning.
 
 The reject rate is checked by TXNVALID only: rejected / read in STEP10, and RC = 8 when it is above 10%.
 Many invalid records mean the input file itself is suspect. Rejects in ACCTUPDT (R006, R007) are RC = 4 at most.
@@ -131,8 +135,16 @@ In detail, RECON compares both the record counts and the amounts of:
 3. ACCTUPDT: READ = DEPOSITS + WITHDRAWALS + FEES + REJECTED
 4. INTCALC READ = OPENING-BALANCE + DEPOSITS − WITHDRAWALS − FEES
 5. The balances now on the master = the right side of check 4 + INTEREST
+6. JOURNAL records of type D, W and F = DEPOSITS + WITHDRAWALS + FEES
+7. JOURNAL records of type I = INTCALC INTEREST
 
-A total that is missing, unknown, invalid or present twice (a step ran twice on the same files) is also RC = 8.
+A total that is missing, unknown, invalid or present twice (a step ran twice on the same files) is also RC = 8, and so
+is an invalid journal record.
+
+Checks 6 and 7 were added in M6, after a test with a full disk. GnuCOBOL returns FILE STATUS 00 from CLOSE even when
+the last buffer could not be written, so a step can lose records and still end with RC = 0
+([recorded session](../docs-debug-console/M6-intcalc/console.txt)). Check 2 finds the same loss in TXNVAL and TXNSRT.
+Known gap: nothing verifies that TXNREJ and EODRPT are complete.
 
 ### 3.6 End-of-day report
 
@@ -179,10 +191,18 @@ Directory structure, copybooks, stub programs, `run-eod.sh` with restart, data g
 - RECON follows section 3.5.
 - **Done when:** `eod-report.txt` and `txn-reject.txt` are saved in `tests/expected/` and `make test` passes.
 
-### M6. Testing (weeks 4–5)
+### M6. Testing (done)
 - Golden-file regression tests (`tests/run-tests.sh`) run in CI.
-- Unit tests for the important logic (interest calculation, transaction validation) with **COBOL Check** from the Open Mainframe Project.
-- Additional tests: empty input file, high reject rate (RC = 8), restart after a mid-job failure.
+- Unit tests for the important logic (interest calculation, transaction validation) with **COBOL Check** from the Open
+  Mainframe Project: `tests/unit/`, run by `scripts/unit-test.sh`.
+  - COBOL Check is archived since May 2026, and 0.2.19 is the last version. It is still the best-known free unit test
+    tool for COBOL, and it is pinned by commit and checksum, so it cannot change. If it stops working, the `.cut` files
+    are close enough to COBOL to turn into a test driver program.
+  - Code under test must be in a paragraph without `GOBACK`, hence `2000-CHECK-RULES` in VALIDTXN.
+- Whole-job tests (`tests/test-job.sh`): empty input file, high reject rate (RC = 8), restart after a mid-job failure.
+  The failure is a full disk, simulated with a file size limit.
+- **Done when:** the unit tests fail on deliberately broken copies of the programs (`tests/test-unit.sh`), and every
+  restart ends with the same files as a run without the failure.
 
 ### M7. Run on z/OS (week 5)
 - Sign up for IBM Z Xplore (free, with Credly badges).

@@ -1,0 +1,146 @@
+      * Unit tests of INTCALC, docs/PLAN.md section 3.3.
+      * Expect checks a field. Verify checks how often a mocked
+      * paragraph, one that is replaced for the test, was performed.
+      * At 3.65% the interest is exactly balance / 10000.
+
+           TestSuite "INTCALC: interest of one account"
+
+           Before Each
+      *        The statuses are normally set by OPEN, READ and WRITE,
+      *        which COBOL Check comments out
+               MOVE "00"       TO WS-ACCTMAST-STATUS
+               MOVE "00"       TO WS-JOURNAL-STATUS
+               MOVE "20261214" TO WS-BUSINESS-DATE
+               MOVE ZERO       TO WS-READ-AMOUNT
+               MOVE ZERO       TO WS-INTEREST-COUNT
+               MOVE ZERO       TO WS-INTEREST-AMOUNT
+               MOVE ZERO       TO WS-INTEREST
+               MOVE "1000000001" TO ACCT-ID
+               MOVE "HN01"     TO ACCT-BRANCH
+               MOVE "S"        TO ACCT-TYPE
+               MOVE "A"        TO ACCT-STATUS
+               MOVE 1000000.00 TO ACCT-BALANCE
+               MOVE 3.65       TO ACCT-INT-RATE
+               MOVE 20261201   TO ACCT-LAST-TXN-DATE
+           End-Before
+
+           TestCase "95.8904... is rounded down to 95.89"
+           MOVE 3.5 TO ACCT-INT-RATE
+           PERFORM 2100-CALCULATE-INTEREST
+           Expect WS-INTEREST to be 95.89
+           Expect WS-NEW-BALANCE to be 1000095.89
+
+           TestCase "Exactly 0.015 goes up to the even 0.02"
+           MOVE 150.00 TO ACCT-BALANCE
+           PERFORM 2100-CALCULATE-INTEREST
+           Expect WS-INTEREST to be 0.02
+
+           TestCase "Exactly 0.025 goes down to the even 0.02"
+           MOVE 250.00 TO ACCT-BALANCE
+           PERFORM 2100-CALCULATE-INTEREST
+           Expect WS-INTEREST to be 0.02
+
+           TestCase "Just above the half, 0.025001, goes up to 0.03"
+           MOVE 250.01 TO ACCT-BALANCE
+           PERFORM 2100-CALCULATE-INTEREST
+           Expect WS-INTEREST to be 0.03
+
+           TestCase "Exactly 0.005 goes down to zero"
+           MOVE 50.00 TO ACCT-BALANCE
+           PERFORM 2100-CALCULATE-INTEREST
+           Expect WS-INTEREST to be 0
+
+           TestCase "Interest that does not fit stops the program"
+           Mock Paragraph 9800-ABORT-OVERFLOW
+           End-Mock
+           MOVE 9000000000000.00 TO ACCT-BALANCE
+           MOVE 999.9999 TO ACCT-INT-RATE
+           PERFORM 2100-CALCULATE-INTEREST
+           Verify Paragraph 9800-ABORT-OVERFLOW happened once
+
+           TestCase "A balance that does not fit stops the program"
+           Mock Paragraph 9800-ABORT-OVERFLOW
+           End-Mock
+           MOVE 9999999999999.99 TO ACCT-BALANCE
+           MOVE 0.01 TO ACCT-INT-RATE
+           PERFORM 2100-CALCULATE-INTEREST
+           Verify Paragraph 9800-ABORT-OVERFLOW happened once
+
+           TestCase "The account and the totals are updated"
+           PERFORM 2100-CALCULATE-INTEREST
+           PERFORM 2300-UPDATE-ACCOUNT
+           Expect ACCT-BALANCE to be 1000100.00
+           Expect WS-INTEREST-COUNT to be 1
+           Expect WS-INTEREST-AMOUNT to be 100.00
+           Expect ACCT-LAST-TXN-DATE to be 20261201
+
+           TestCase "The journal shows the balance before and after"
+           PERFORM 2100-CALCULATE-INTEREST
+           PERFORM 2200-WRITE-JOURNAL
+           Expect JRN-TXN-ID to be "INTEREST"
+           Expect JRN-ACCT-ID to be "1000000001"
+           Expect JRN-INTEREST to be true
+           Expect JRN-AMOUNT to be 100.00
+           Expect JRN-BALANCE-BEFORE to be 1000000.00
+           Expect JRN-BALANCE-AFTER to be 1000100.00
+
+      * Which accounts does 2000-PROCESS pay? The paragraphs that write
+      * files are mocked: the question is only whether they are called.
+      * A Before Each belongs to one suite, so this one needs its own.
+
+           TestSuite "INTCALC: who earns interest"
+
+           Before Each
+               MOVE ZERO       TO WS-READ-AMOUNT
+               MOVE ZERO       TO WS-INTEREST
+               MOVE "S"        TO ACCT-TYPE
+               MOVE "A"        TO ACCT-STATUS
+               MOVE 1000000.00 TO ACCT-BALANCE
+               MOVE 3.65       TO ACCT-INT-RATE
+           End-Before
+
+           Mock Paragraph 8000-READ-ACCTMAST
+           End-Mock
+           Mock Paragraph 2200-WRITE-JOURNAL
+           End-Mock
+           Mock Paragraph 2300-UPDATE-ACCOUNT
+           End-Mock
+
+           TestCase "An active savings account is paid once"
+           PERFORM 2000-PROCESS
+           Expect WS-INTEREST to be 100.00
+           Verify Paragraph 2200-WRITE-JOURNAL happened once
+           Verify Paragraph 2300-UPDATE-ACCOUNT happened once
+           Verify Paragraph 8000-READ-ACCTMAST happened once
+
+           TestCase "A checking account is not paid"
+           MOVE "C" TO ACCT-TYPE
+           PERFORM 2000-PROCESS
+           Verify Paragraph 2200-WRITE-JOURNAL never happened
+           Verify Paragraph 2300-UPDATE-ACCOUNT never happened
+
+           TestCase "A frozen account is not paid"
+           MOVE "F" TO ACCT-STATUS
+           PERFORM 2000-PROCESS
+           Verify Paragraph 2300-UPDATE-ACCOUNT never happened
+
+           TestCase "A closed account is not paid"
+           MOVE "C" TO ACCT-STATUS
+           PERFORM 2000-PROCESS
+           Verify Paragraph 2300-UPDATE-ACCOUNT never happened
+
+           TestCase "A negative balance is not charged"
+           MOVE -1000000.00 TO ACCT-BALANCE
+           PERFORM 2000-PROCESS
+           Verify Paragraph 2300-UPDATE-ACCOUNT never happened
+
+           TestCase "Interest that rounds to zero is not recorded"
+           MOVE 49.99 TO ACCT-BALANCE
+           PERFORM 2000-PROCESS
+           Verify Paragraph 2200-WRITE-JOURNAL never happened
+           Verify Paragraph 2300-UPDATE-ACCOUNT never happened
+
+           TestCase "Unpaid accounts still count in the total read"
+           MOVE "F" TO ACCT-STATUS
+           PERFORM 2000-PROCESS
+           Expect WS-READ-AMOUNT to be 1000000.00

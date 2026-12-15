@@ -63,4 +63,13 @@ expect "unknown step" "$(run --restart STEP99)" 2
 
 echo 4 > "$T/txnvalid.rc"
 expect "RC 4 does not stop the job" "$(run)" 4
+echo 0 > "$T/txnvalid.rc"
+
+# A crashed program ends with RC 1 (GnuCOBOL runtime error) or 139 (SIGSEGV)
+for crash in 1 139; do
+  echo $crash > "$T/brrpt.rc"
+  expect "exit code $crash is an abend" "$(run)" 16
+  expect "exit code $crash stops the job at that step" "$(tail -1 "$T/log")" \
+    "=== EODBATCH ABENDED at STEP50 (RC=16). Fix and rerun with --restart STEP50"
+done
 exit $status

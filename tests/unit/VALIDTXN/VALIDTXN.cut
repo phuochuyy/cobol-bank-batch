@@ -1,0 +1,102 @@
+      * Reject rules R001-R005, docs/PLAN.md section 3.1.
+      * Every test case starts from a valid transaction and breaks it.
+
+           TestSuite "VALIDTXN: reject rules"
+
+           Before Each
+               MOVE "T26121400001"  TO TXN-ID
+               MOVE "1000000001"    TO TXN-ACCT-ID
+               MOVE "D"             TO TXN-TYPE
+               MOVE 100.00          TO TXN-AMOUNT
+               MOVE 20261214        TO TXN-DATE
+               MOVE 120000          TO TXN-TIME
+               MOVE "ATM"           TO TXN-CHANNEL
+               MOVE "20261214"      TO VALID-BUSINESS-DATE
+               MOVE "Y"             TO VALID-ACCT-FOUND
+               MOVE "A"             TO VALID-ACCT-STATUS
+               MOVE "R999"          TO VALID-REASON-CODE
+               MOVE "FROM THE PREVIOUS CALL" TO VALID-REASON-TEXT
+           End-Before
+
+           TestCase "A valid deposit clears the previous reason"
+           PERFORM 2000-CHECK-RULES
+           Expect VALID-TXN-ACCEPTED to be true
+           Expect VALID-REASON-TEXT to be SPACES
+
+           TestCase "A withdrawal is valid"
+           MOVE "W" TO TXN-TYPE
+           PERFORM 2000-CHECK-RULES
+           Expect VALID-TXN-ACCEPTED to be true
+
+           TestCase "A fee of one cent is valid"
+           MOVE "F" TO TXN-TYPE
+           MOVE 0.01 TO TXN-AMOUNT
+           PERFORM 2000-CHECK-RULES
+           Expect VALID-TXN-ACCEPTED to be true
+
+           TestCase "R001: unknown type"
+           MOVE "X" TO TXN-TYPE
+           PERFORM 2000-CHECK-RULES
+           Expect VALID-REASON-CODE to be "R001"
+
+           TestCase "R001: lower case type"
+           MOVE "d" TO TXN-TYPE
+           PERFORM 2000-CHECK-RULES
+           Expect VALID-REASON-CODE to be "R001"
+
+           TestCase "R002: letters in the amount"
+           MOVE "00000ABC00000" TO TXN-AMOUNT-X
+           PERFORM 2000-CHECK-RULES
+           Expect VALID-REASON-CODE to be "R002"
+           Expect VALID-REASON-TEXT to be "AMOUNT NOT NUMERIC"
+
+           TestCase "R002: blank amount"
+           MOVE SPACES TO TXN-AMOUNT-X
+           PERFORM 2000-CHECK-RULES
+           Expect VALID-REASON-CODE to be "R002"
+           Expect VALID-REASON-TEXT to be "AMOUNT NOT NUMERIC"
+
+           TestCase "R002: amount of zero"
+           MOVE ZERO TO TXN-AMOUNT
+           PERFORM 2000-CHECK-RULES
+           Expect VALID-REASON-CODE to be "R002"
+           Expect VALID-REASON-TEXT to be "AMOUNT IS ZERO"
+
+           TestCase "R003: the account does not exist"
+           MOVE "N" TO VALID-ACCT-FOUND
+           PERFORM 2000-CHECK-RULES
+           Expect VALID-REASON-CODE to be "R003"
+
+           TestCase "R004: frozen account"
+           MOVE "F" TO VALID-ACCT-STATUS
+           PERFORM 2000-CHECK-RULES
+           Expect VALID-REASON-CODE to be "R004"
+
+           TestCase "R004: closed account"
+           MOVE "C" TO VALID-ACCT-STATUS
+           PERFORM 2000-CHECK-RULES
+           Expect VALID-REASON-CODE to be "R004"
+
+           TestCase "R005: yesterday"
+           MOVE 20261213 TO TXN-DATE
+           PERFORM 2000-CHECK-RULES
+           Expect VALID-REASON-CODE to be "R005"
+
+           TestCase "R005: tomorrow"
+           MOVE 20261215 TO TXN-DATE
+           PERFORM 2000-CHECK-RULES
+           Expect VALID-REASON-CODE to be "R005"
+
+           TestCase "All rules broken: the lowest code wins"
+           MOVE "X" TO TXN-TYPE
+           MOVE ZERO TO TXN-AMOUNT
+           MOVE "N" TO VALID-ACCT-FOUND
+           MOVE 20261213 TO TXN-DATE
+           PERFORM 2000-CHECK-RULES
+           Expect VALID-REASON-CODE to be "R001"
+
+           TestCase "A missing account has no status to check"
+           MOVE "N" TO VALID-ACCT-FOUND
+           MOVE SPACE TO VALID-ACCT-STATUS
+           PERFORM 2000-CHECK-RULES
+           Expect VALID-REASON-CODE to be "R003"

@@ -11,6 +11,7 @@ the COBOL fields that explain the result.
 | [M4 INTCALC](M4-intcalc/console.txt) | How is interest rounded, and who gets none? | Exact halves go to the even cent: 0.015 and 0.025 both become 0.02. The frozen account and the checking account are skipped, so 3 of 5 are paid. |
 | [M5 BRRPT](M5-brrpt/console.txt) | When does a branch end, and who prints the last one? | The break happens when `SORT-BRANCH` differs from `WS-CURRENT-BRANCH`. No record follows the last branch, so it is finished after the loop. |
 | [M5 RECON](M5-recon/console.txt) | The job is out of balance: where did 0.10 come from? | Checks 1 to 4 agree, so every step before the interest is proven. Only the master itself differs: it changed after INTCALC read it, without a record. |
+| [M6 INTCALC](M6-intcalc/console.txt) | INTCALC ended with RC 0, so why is its interest not in the journal? | A real bug, found by the full-disk test. The operating system refuses the data with error 28 (no space left), but only during `CLOSE`, and GnuCOBOL still returns FILE STATUS 00. RECON now compares the journal with the control totals. |
 
 Each directory contains:
 
@@ -25,7 +26,7 @@ Each directory contains:
 Requires gdb (`sudo apt install gdb`).
 
 ```sh
-scripts/debug-session.sh M1     # or M2, M3, M4, M5-brrpt, M5-recon
+scripts/debug-session.sh M1     # or M2, M3, M4, M5-brrpt, M5-recon, M6
                                 # builds, runs session.gdb, rewrites console.txt
 git diff docs-debug-console     # empty unless the program behaves differently
 ```

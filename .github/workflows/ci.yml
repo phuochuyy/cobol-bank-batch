@@ -13,7 +13,7 @@ jobs:
       - name: Install toolchain
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends gnucobol3 make python3 git ca-certificates
+          apt-get install -y --no-install-recommends gnucobol3 make python3 git ca-certificates curl default-jre-headless
       - uses: actions/checkout@v4
       - name: Compiler version
         run: cobc --version | head -1

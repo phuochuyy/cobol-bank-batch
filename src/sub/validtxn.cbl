@@ -21,6 +21,12 @@
 
        PROCEDURE DIVISION USING TXN-REC VALID-PARMS.
        0000-MAIN.
+           PERFORM 2000-CHECK-RULES
+           GOBACK.
+
+      * A paragraph of its own, without the GOBACK, so that the unit
+      * tests can PERFORM it
+       2000-CHECK-RULES.
            MOVE SPACES TO VALID-REASON-CODE VALID-REASON-TEXT
            EVALUATE TRUE
                WHEN NOT TXN-TYPE-VALID
@@ -44,5 +50,4 @@
                    MOVE "R005" TO VALID-REASON-CODE
                    MOVE "DATE IS NOT THE BUSINESS DATE"
                      TO VALID-REASON-TEXT
-           END-EVALUATE
-           GOBACK.
+           END-EVALUATE.

@@ -4,13 +4,18 @@
       *
       * Every step wrote what it read and what it did to CTLTOT. RECON
       * checks that the numbers agree from step to step, and that they
-      * explain the balances that are on the master now.
+      * explain the balances that are on the master now and the records
+      * that are in the journal. The files themselves are read again:
+      * GnuCOBOL does not report data that is lost while a file is being
+      * closed, for example on a full disk, so FILE STATUS 00 in the
+      * step that wrote a file does not prove that it is complete.
       *
       * Input : CTLTOT   (LINE SEQUENTIAL, copybook CTLREC)
       *         ACCTMAST (INDEXED, key ACCT-ID, copybook ACCTREC)
+      *         JOURNAL  (LINE SEQUENTIAL, copybook JRNREC)
       * RC    : 0  everything agrees
-      *         8  a check failed, or a total is missing, unknown,
-      *            invalid or present twice
+      *         8  a check failed, a total is missing, unknown, invalid
+      *            or present twice, or a journal record is invalid
       *         12 unexpected FILE STATUS
       *================================================================*
        IDENTIFICATION DIVISION.
@@ -27,6 +32,9 @@
                ACCESS MODE IS SEQUENTIAL
                RECORD KEY IS ACCT-ID
                FILE STATUS IS WS-ACCTMAST-STATUS.
+           SELECT JOURNAL-FILE ASSIGN TO "JOURNAL"
+               ORGANIZATION IS LINE SEQUENTIAL
+               FILE STATUS IS WS-JOURNAL-STATUS.
 
        DATA DIVISION.
        FILE SECTION.
@@ -34,6 +42,8 @@
            COPY CTLREC.
        FD  ACCTMAST-FILE.
            COPY ACCTREC.
+       FD  JOURNAL-FILE.
+           COPY JRNREC.
 
        WORKING-STORAGE SECTION.
        01  WS-BUSINESS-DATE            PIC X(8).
@@ -45,6 +55,9 @@
            05  WS-ACCTMAST-STATUS      PIC X(2).
                88  ACCTMAST-OK                   VALUE "00".
                88  ACCTMAST-EOF                  VALUE "10".
+           05  WS-JOURNAL-STATUS       PIC X(2).
+               88  JOURNAL-OK                    VALUE "00".
+               88  JOURNAL-EOF                   VALUE "10".
 
        01  WS-ABORT-INFO.
            05  WS-ABORT-ACTION         PIC X(16).
@@ -109,6 +122,12 @@
            05  WS-CLOSING-COUNT        PIC 9(9)      COMP-3 VALUE 0.
            05  WS-CLOSING-AMOUNT       PIC S9(15)V99 COMP-3 VALUE 0.
 
+       01  WS-JOURNAL-TOTALS.
+           05  JT-POSTED-COUNT         PIC 9(9)      COMP-3 VALUE 0.
+           05  JT-POSTED-AMOUNT        PIC S9(15)V99 COMP-3 VALUE 0.
+           05  JT-INTEREST-COUNT       PIC 9(9)      COMP-3 VALUE 0.
+           05  JT-INTEREST-AMOUNT      PIC S9(15)V99 COMP-3 VALUE 0.
+
       * One check: both sides as count and amount. The counts are
       * unsigned like their sources: a MOVE between packed fields of
       * the same size may copy the sign nibble F (unsigned) as it is,
@@ -131,6 +150,7 @@
            PERFORM 2000-LOAD-TOTALS
            PERFORM 2300-CHECK-COMPLETE
            PERFORM 3000-TOTAL-MASTER
+           PERFORM 3500-TOTAL-JOURNAL
       *    With an incomplete set every check would fail: the messages
       *    about the missing totals are more useful on their own
            IF WS-ERROR-COUNT = 0
@@ -148,7 +168,10 @@
            PERFORM 8100-CHECK-CTLTOT
            MOVE "OPEN ACCTMAST" TO WS-ABORT-ACTION
            OPEN INPUT ACCTMAST-FILE
-           PERFORM 8200-CHECK-ACCTMAST.
+           PERFORM 8200-CHECK-ACCTMAST
+           MOVE "OPEN JOURNAL" TO WS-ABORT-ACTION
+           OPEN INPUT JOURNAL-FILE
+           PERFORM 8300-CHECK-JOURNAL.
 
        2000-LOAD-TOTALS.
            PERFORM 2100-READ-CTLTOT
@@ -215,6 +238,35 @@
                PERFORM 8200-CHECK-ACCTMAST
            END-IF.
 
+       3500-TOTAL-JOURNAL.
+           PERFORM 3600-READ-JOURNAL
+           PERFORM UNTIL JOURNAL-EOF
+               EVALUATE TRUE
+                   WHEN JRN-AMOUNT IS NOT NUMERIC
+                       PERFORM 3700-INVALID-JOURNAL
+                   WHEN JRN-INTEREST
+                       ADD 1 TO JT-INTEREST-COUNT
+                       ADD JRN-AMOUNT TO JT-INTEREST-AMOUNT
+                   WHEN JRN-DEPOSIT OR JRN-WITHDRAWAL OR JRN-FEE
+                       ADD 1 TO JT-POSTED-COUNT
+                       ADD JRN-AMOUNT TO JT-POSTED-AMOUNT
+                   WHEN OTHER
+                       PERFORM 3700-INVALID-JOURNAL
+               END-EVALUATE
+               PERFORM 3600-READ-JOURNAL
+           END-PERFORM.
+
+       3600-READ-JOURNAL.
+           READ JOURNAL-FILE
+           IF NOT JOURNAL-EOF
+               MOVE "READ JOURNAL" TO WS-ABORT-ACTION
+               PERFORM 8300-CHECK-JOURNAL
+           END-IF.
+
+       3700-INVALID-JOURNAL.
+           DISPLAY "RECON: invalid journal record " JRN-TXN-ID
+           ADD 1 TO WS-ERROR-COUNT.
+
        4000-RUN-CHECKS.
            MOVE "TXNVALID: READ = VALID + REJECTED" TO WS-CHECK-NAME
            MOVE TV-READ-COUNT  TO WS-LEFT-COUNT
@@ -256,6 +308,25 @@
            MOVE WS-CLOSING-COUNT  TO WS-LEFT-COUNT
            MOVE WS-CLOSING-AMOUNT TO WS-LEFT-AMOUNT
            ADD IC-INTEREST-AMOUNT TO WS-RIGHT-AMOUNT
+           PERFORM 4900-COMPARE
+
+      *    The journal is the only record of each single movement. One
+      *    check per step that writes to it shows which step lost some.
+           MOVE "JOURNAL POSTED = DEPOSITS + WITHDR + FEES"
+             TO WS-CHECK-NAME
+           MOVE JT-POSTED-COUNT  TO WS-LEFT-COUNT
+           MOVE JT-POSTED-AMOUNT TO WS-LEFT-AMOUNT
+           ADD AU-DEPOSIT-COUNT AU-WITHDRAW-COUNT AU-FEE-COUNT
+               GIVING WS-RIGHT-COUNT
+           ADD AU-DEPOSIT-AMOUNT AU-WITHDRAW-AMOUNT AU-FEE-AMOUNT
+               GIVING WS-RIGHT-AMOUNT
+           PERFORM 4900-COMPARE
+
+           MOVE "JOURNAL INTEREST = INTCALC INTEREST" TO WS-CHECK-NAME
+           MOVE JT-INTEREST-COUNT  TO WS-LEFT-COUNT
+           MOVE JT-INTEREST-AMOUNT TO WS-LEFT-AMOUNT
+           MOVE IC-INTEREST-COUNT  TO WS-RIGHT-COUNT
+           MOVE IC-INTEREST-AMOUNT TO WS-RIGHT-AMOUNT
            PERFORM 4900-COMPARE.
 
        4900-COMPARE.
@@ -291,9 +362,16 @@
                PERFORM 9900-ABORT
            END-IF.
 
+       8300-CHECK-JOURNAL.
+           IF NOT JOURNAL-OK
+               MOVE WS-JOURNAL-STATUS TO WS-ABORT-STATUS
+               PERFORM 9900-ABORT
+           END-IF.
+
        9000-TERM.
            CLOSE CTLTOT-FILE
            CLOSE ACCTMAST-FILE
+           CLOSE JOURNAL-FILE
            MOVE WS-CLOSING-COUNT  TO WS-EDIT-COUNT
            MOVE WS-CLOSING-AMOUNT TO WS-EDIT-AMOUNT
            DISPLAY "RECON: closing balance " WS-EDIT-COUNT
