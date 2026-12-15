@@ -1,0 +1,54 @@
+
+# A control break is a change of branch between two sorted records.
++cob-break src/brrpt.cbl PERFORM 4000-BRANCH-BREAK
+++break brrpt.cbl:271
+Breakpoint 1: file src/brrpt.cbl, line 271.
++run 20261214
+BRRPT: business date 20261214
+
+Breakpoint 1, BRRPT_ (entry=...) at src/brrpt.cbl:271
+271	                   PERFORM 4000-BRANCH-BREAK
+
+# First record: no branch to finish yet. DN01 comes first because of the sort, not the account id.
++cob-show WS-CURRENT-BRANCH SORT-BRANCH SORT-ACCT-ID
+    WS-CURRENT-BRANCH    [    ]
+    SORT-BRANCH          [DN01]
+    SORT-ACCT-ID         [1000000002]
++continue
+
+Breakpoint 1, BRRPT_ (entry=...) at src/brrpt.cbl:271
+271	                   PERFORM 4000-BRANCH-BREAK
+
+# DN01 is finished: its totals are printed before HN01 starts
++cob-show WS-CURRENT-BRANCH SORT-BRANCH SORT-ACCT-ID
+    WS-CURRENT-BRANCH    [DN01]
+    SORT-BRANCH          [HN01]
+    SORT-ACCT-ID         [1000000001]
+
+# Who ends the last branch? No record follows it, so it is done after the loop.
++cob-break src/brrpt.cbl IF WS-CURRENT-BRANCH NOT = SPACES
+++break brrpt.cbl:281
+Breakpoint 2: file src/brrpt.cbl, line 281.
++cob-break src/brrpt.cbl PERFORM 4200-PRINT-BANK-TOTALS
+++break brrpt.cbl:284
+Breakpoint 3: file src/brrpt.cbl, line 284.
++continue
+
+Breakpoint 2, BRRPT_ (entry=...) at src/brrpt.cbl:281
+281	           IF WS-CURRENT-BRANCH NOT = SPACES
++cob-show WS-CURRENT-BRANCH WS-SORT-SWITCH
+    WS-CURRENT-BRANCH    [HN01]
+    WS-SORT-SWITCH       [Y]
++continue
+
+Breakpoint 3, BRRPT_ (entry=...) at src/brrpt.cbl:284
+284	           PERFORM 4200-PRINT-BANK-TOTALS.
+
+# One page per branch so far. The bank totals get a page of their own.
++cob-show WS-PAGE-COUNT
+    WS-PAGE-COUNT        [00002]
++continue
+BRRPT: pages printed     3
+[Inferior 1 exited normally]
++print $_exitcode
+$1 = 0

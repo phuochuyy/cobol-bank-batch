@@ -124,6 +124,27 @@ RECON checks that:
 - Opening balance + deposits − withdrawals − fees + interest = closing balance (bank-wide total).
 - Any mismatch results in RC = 8.
 
+In detail, RECON compares both the record counts and the amounts of:
+
+1. TXNVALID: READ = VALID + REJECTED
+2. TXNVALID VALID = ACCTUPDT READ (the sort lost nothing)
+3. ACCTUPDT: READ = DEPOSITS + WITHDRAWALS + FEES + REJECTED
+4. INTCALC READ = OPENING-BALANCE + DEPOSITS − WITHDRAWALS − FEES
+5. The balances now on the master = the right side of check 4 + INTEREST
+
+A total that is missing, unknown, invalid or present twice (a step ran twice on the same files) is also RC = 8.
+
+### 3.6 End-of-day report
+
+- 55 lines per page, with a heading and page number on each page. A form feed starts every page.
+- Each branch starts on a new page and lists all its accounts by ID, also those without movements. An account line shows
+  the closing balance; the day's movements follow in posting order, interest last.
+- Totals for each branch, and for the bank on the last page: deposits, withdrawals, fees, interest, net change, closing
+  balance and overdrawn accounts. Money that leaves an account is printed as negative (trailing minus).
+- A fee that leaves the balance below 0 is marked `OVERDRAWN BY FEE`. An account with a negative closing balance is
+  marked `OVERDRAWN`.
+- When an account continues on the next page, its line is repeated and marked `CONTINUED`. The totals are never split.
+
 ## 4. Milestones
 
 Each milestone is one or more small commits, with tests and a recorded debug session in `docs-debug-console/`.
@@ -153,7 +174,7 @@ Directory structure, copybooks, stub programs, `run-eod.sh` with restart, data g
 - **Done when:** a hand-calculated table for 3 accounts matches the program's results
   ([interest-check.md](interest-check.md), checked by `tests/test-interest.sh`).
 
-### M5. Report and reconciliation: BRRPT, RECON (weeks 3–4)
+### M5. Report and reconciliation: BRRPT, RECON (done)
 - The report has headings, page numbers, a page break every 55 lines, branch totals and a bank-wide total. Numbers use thousands separators (edited pictures).
 - RECON follows section 3.5.
 - **Done when:** `eod-report.txt` and `txn-reject.txt` are saved in `tests/expected/` and `make test` passes.

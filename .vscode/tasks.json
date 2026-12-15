@@ -44,6 +44,20 @@
       "presentation": { "reveal": "silent" },
       "problemMatcher": []
     },
+    {
+      "label": "prepare debug session M5-brrpt",
+      "type": "shell",
+      "command": "mkdir -p work/debug && scripts/debug-session.sh M5-brrpt --prepare",
+      "presentation": { "reveal": "silent" },
+      "problemMatcher": []
+    },
+    {
+      "label": "prepare debug session M5-recon",
+      "type": "shell",
+      "command": "mkdir -p work/debug && scripts/debug-session.sh M5-recon --prepare",
+      "presentation": { "reveal": "silent" },
+      "problemMatcher": []
+    },
     { "label": "make: run end-of-day job", "type": "shell", "command": "make eod", "problemMatcher": [] },
     { "label": "make: test", "type": "shell", "command": "make test", "group": "test", "problemMatcher": [] }
   ]

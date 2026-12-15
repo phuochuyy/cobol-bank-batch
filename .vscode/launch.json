@@ -85,6 +85,44 @@
       "coverage": false,
       "gdbpath": "gdb",
       "cobcpath": "cobc"
+    },
+    {
+      // Same input as docs-debug-console/M5-brrpt
+      "name": "Debug BRRPT",
+      "type": "gdb",
+      "request": "launch",
+      "preLaunchTask": "prepare debug session M5-brrpt",
+      "cobcargs": ["-x", "-I", "${workspaceFolder}/copybooks"],
+      "target": "${workspaceFolder}/src/brrpt.cbl",
+      "cwd": "${workspaceFolder}/work/debug",
+      "arguments": "20261214",
+      "env": {
+        "DD_ACCTMAST": "${workspaceFolder}/work/debug-session/m5-brrpt-acctmast.dat",
+        "DD_JOURNAL": "${workspaceFolder}/docs-debug-console/M5-brrpt/journal.txt",
+        "DD_EODRPT": "${workspaceFolder}/work/debug-session/m5-eod-report.txt",
+        "DD_SORTWK": "${workspaceFolder}/work/debug-session/m5-sortwk.tmp"
+      },
+      "coverage": false,
+      "gdbpath": "gdb",
+      "cobcpath": "cobc"
+    },
+    {
+      // Same input as docs-debug-console/M5-recon
+      "name": "Debug RECON",
+      "type": "gdb",
+      "request": "launch",
+      "preLaunchTask": "prepare debug session M5-recon",
+      "cobcargs": ["-x", "-I", "${workspaceFolder}/copybooks"],
+      "target": "${workspaceFolder}/src/recon.cbl",
+      "cwd": "${workspaceFolder}/work/debug",
+      "arguments": "20261214",
+      "env": {
+        "DD_ACCTMAST": "${workspaceFolder}/work/debug-session/m5-recon-acctmast.dat",
+        "DD_CTLTOT": "${workspaceFolder}/docs-debug-console/M5-recon/ctltot.txt"
+      },
+      "coverage": false,
+      "gdbpath": "gdb",
+      "cobcpath": "cobc"
     }
   ]
 }
