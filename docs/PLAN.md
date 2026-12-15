@@ -51,6 +51,8 @@ nothing is restored.
 
 `scripts/gen_data.py` generates at least one bad record for each code.
 
+A transaction gets one code only. The rules are checked in code order and the first failure is reported.
+
 ### 3.2 Posting
 
 - **D (deposit):** add to the balance.
@@ -80,12 +82,25 @@ Every OPEN, READ, WRITE and REWRITE must check FILE STATUS.
 The reject rate is checked by TXNVALID only: rejected / read in STEP10, and RC = 8 when it is above 10%.
 Many invalid records mean the input file itself is suspect. Rejects in ACCTUPDT (R006, R007) are RC = 4 at most.
 
+TXNVALID ends with RC = 4 when the input is empty: a day without transactions is unusual, but interest must still be
+calculated. A line that is too long or contains an invalid character (FILE STATUS 06 or 09) is RC = 12, because the
+file is damaged.
+
 ACCTLOAD skips invalid and duplicate accounts (the first record for an ID wins), lists them, and ends with RC = 8.
 It also ends with RC = 8 when no account was loaded: the batch must not run on an incomplete master.
 
 ### 3.5 Control totals and reconciliation
 
-Each step writes its record counts and amount totals to CTLTOT. RECON checks that:
+Each step writes its record counts and amount totals to CTLTOT (copybook `CTLREC`), one record per total.
+TXNVALID creates the file and the later steps append to it. Totals so far:
+
+| Program | Total | Meaning |
+|---------|-------|---------|
+| TXNVALID | READ | Transactions read |
+| TXNVALID | VALID | Written to TXNVAL |
+| TXNVALID | REJECTED | Written to TXNREJ; a non-numeric amount counts as 0 |
+
+RECON checks that:
 
 - Transactions read = valid + rejected (STEP10).
 - Opening balance + deposits − withdrawals − fees + interest = closing balance (bank-wide total).
@@ -103,9 +118,9 @@ Directory structure, copybooks, stub programs, `run-eod.sh` with restart, data g
 - Handle duplicate keys and FILE STATUS.
 - **Done when:** a small check program reads the master back and finds exactly 20 accounts with the correct balances (`ACCTDUMP`, run by `tests/test-acctload.sh`).
 
-### M2. Transaction validation: TXNVALID (weeks 1–2)
+### M2. Transaction validation: TXNVALID (done)
 - Apply R001–R005, looking up accounts with a keyed READ.
-- Put rules R001–R005 in a subprogram, `VALIDTXN` (TXNVALID invokes it with `CALL` and exchanges data through the `LINKAGE SECTION`). Project 2 will call this same subprogram from a REST API, so it must not open files itself: TXNVALID looks up the account and passes the account status in. The source goes in `src/sub/validtxn.cbl` and is linked into TXNVALID by the Makefile.
+- Put rules R001–R005 in a subprogram, `VALIDTXN` (TXNVALID invokes it with `CALL` and exchanges data through the `LINKAGE SECTION`). Project 2 will call this same subprogram from a REST API, so it must not open files itself: TXNVALID looks up the account and passes the account status in. The source is `src/sub/validtxn.cbl`, its parameters are in copybook `VALIDPRM`, and the Makefile links it into TXNVALID.
 - Write TXNVAL, TXNREJ and control totals.
 - **Done when:** each of the codes R001–R005 appears in TXNREJ, and RC = 4.
 

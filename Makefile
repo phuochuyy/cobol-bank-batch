@@ -15,8 +15,8 @@ bin/%: src/%.cbl $(CPY) | bin
 	$(COBC) $(COBCFLAGS) -o $@ $< $(filter-out $<,$(filter %.cbl,$^))
 
 # Subprograms live in src/sub/ because they have no executable of their own.
-# Name them as extra prerequisites of each caller, for example:
-#   bin/txnvalid: src/sub/validtxn.cbl
+# Name them as extra prerequisites of each caller.
+bin/txnvalid: src/sub/validtxn.cbl
 
 bin:
 	mkdir -p bin

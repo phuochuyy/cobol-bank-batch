@@ -5,9 +5,9 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
-# Max RC of the job on the sample data. Becomes 4 in M2, when TXNVALID
-# starts rejecting the deliberately bad transactions.
-EXPECTED_RC=0
+# Max RC of the job on the sample data: 4, because TXNVALID rejects the
+# deliberately bad transactions.
+EXPECTED_RC=4
 
 status=0
 for script in "$ROOT"/tests/test-*.sh; do
