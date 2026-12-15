@@ -19,14 +19,19 @@ This is **project 1 of 2** in a portfolio. Project 2 (`cobol-bank-modernization`
 | STEP00 | ACCTLOAD | Load the text account file into the indexed master (data setup only) | ACCTIN | ACCTMAST |
 | STEP10 | TXNVALID | Validate transactions, split them into valid and reject files | TXNIN, ACCTMAST | TXNVAL, TXNREJ, CTLTOT |
 | STEP20 | TXNSORT | Sort transactions by account, date, time (SORT statement) | TXNVAL | TXNSRT |
-| STEP25 | (backup) | Back up the master before the in-place update, like IDCAMS REPRO | ACCTMAST | acctmast.bak |
+| STEP25 | (backup) | Back up the files STEP30 updates in place, like IDCAMS REPRO | ACCTMAST, TXNREJ, CTLTOT, JOURNAL | `backup/STEP25/` |
 | STEP30 | ACCTUPDT | Post transactions to the master, reject insufficient funds and duplicate IDs | TXNSRT, ACCTMAST | ACCTMAST, JOURNAL, TXNREJ, CTLTOT |
+| STEP35 | (backup) | Same backup again, before STEP40 updates the files | ACCTMAST, TXNREJ, CTLTOT, JOURNAL | `backup/STEP35/` |
 | STEP40 | INTCALC | Calculate daily interest for active savings accounts | ACCTMAST | ACCTMAST, JOURNAL, CTLTOT |
 | STEP50 | BRRPT | End-of-day report with branch totals and a bank-wide total | JOURNAL, ACCTMAST | EODRPT |
 | STEP60 | RECON | Reconcile the control totals of all steps | CTLTOT, ACCTMAST | (return code) |
 
 Files are bound through `DD_<name>` environment variables in `scripts/run-eod.sh`, similar to DD statements in JCL.
 The business date is passed on the command line (`ACCEPT ... FROM COMMAND-LINE`), similar to `PARM=` in JCL.
+
+**Restart:** `--restart STEPnn` first undoes what the failed run changed. Restarting at STEP10–STEP30 restores
+the STEP25 backup, and at STEP35–STEP40 the STEP35 backup. STEP50 and STEP60 do not change those files, so
+nothing is restored.
 
 ## 3. Business rules
 
@@ -70,6 +75,9 @@ The business date is passed on the command line (`ACCEPT ... FROM COMMAND-LINE`)
 
 Every OPEN, READ, WRITE and REWRITE must check FILE STATUS.
 
+The reject rate is checked by TXNVALID only: rejected / read in STEP10, and RC = 8 when it is above 10%.
+Many invalid records mean the input file itself is suspect. Rejects in ACCTUPDT (R006, R007) are RC = 4 at most.
+
 ### 3.5 Control totals and reconciliation
 
 Each step writes its record counts and amount totals to CTLTOT. RECON checks that:
@@ -92,7 +100,7 @@ Directory structure, copybooks, stub programs, `run-eod.sh` with restart, data g
 
 ### M2. Transaction validation: TXNVALID (weeks 1–2)
 - Apply R001–R005, looking up accounts with a keyed READ.
-- Put rules R001–R005 in a subprogram, `VALIDTXN` (TXNVALID invokes it with `CALL` and exchanges data through the `LINKAGE SECTION`). Project 2 will call this same subprogram from a REST API, so it must not open files itself: TXNVALID looks up the account and passes the account status in.
+- Put rules R001–R005 in a subprogram, `VALIDTXN` (TXNVALID invokes it with `CALL` and exchanges data through the `LINKAGE SECTION`). Project 2 will call this same subprogram from a REST API, so it must not open files itself: TXNVALID looks up the account and passes the account status in. The source goes in `src/sub/validtxn.cbl` and is linked into TXNVALID by the Makefile.
 - Write TXNVAL, TXNREJ and control totals.
 - **Done when:** each of the codes R001–R005 appears in TXNREJ, and RC = 4.
 

@@ -9,8 +9,14 @@ BUSINESS_DATE ?= 20261214
 .PHONY: all clean data eod test
 all: $(BIN)
 
+# $< is the main program; any other .cbl prerequisite is a subprogram that is
+# linked into the same executable (a static CALL, like a z/OS link-edit).
 bin/%: src/%.cbl $(CPY) | bin
-	$(COBC) $(COBCFLAGS) -o $@ $<
+	$(COBC) $(COBCFLAGS) -o $@ $< $(filter-out $<,$(filter %.cbl,$^))
+
+# Subprograms live in src/sub/ because they have no executable of their own.
+# Name them as extra prerequisites of each caller, for example:
+#   bin/txnvalid: src/sub/validtxn.cbl
 
 bin:
 	mkdir -p bin
@@ -19,9 +25,10 @@ bin:
 data:
 	python3 scripts/gen_data.py --date $(BUSINESS_DATE) --out data
 
-# Run the whole end-of-day job (like submitting the JCL)
+# Run the whole end-of-day job (like submitting the JCL).
+# RC 4 is a warning, not a failure, so it must not stop make or CI.
 eod: all
-	scripts/run-eod.sh $(BUSINESS_DATE)
+	scripts/run-eod.sh $(BUSINESS_DATE) || [ $$? -eq 4 ]
 
 test: all
 	tests/run-tests.sh

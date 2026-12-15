@@ -8,7 +8,7 @@ Writes two fixed-width text files whose layouts match the copybooks:
 The transaction file deliberately contains bad records so that every
 reject reason code in docs/PLAN.md is exercised.
 
-    python3 scripts/gen_data.py --date 20261214 --out data [--accounts 20 --txns 60]
+    python3 scripts/gen_data.py --date 20261214 --out data [--accounts 20 --txns 100]
 """
 from __future__ import annotations
 
@@ -53,7 +53,8 @@ def main() -> None:
     ap.add_argument("--date", required=True, help="business date YYYYMMDD")
     ap.add_argument("--out", default="data", help="output directory")
     ap.add_argument("--accounts", type=int, default=20)
-    ap.add_argument("--txns", type=int, default=60, help="number of good transactions")
+    ap.add_argument("--txns", type=int, default=100,
+                    help="number of good transactions (enough to keep STEP10 rejects under 10%%)")
     ap.add_argument("--seed", type=int, default=42)
     args = ap.parse_args()
 
