@@ -65,6 +65,26 @@
       "coverage": false,
       "gdbpath": "gdb",
       "cobcpath": "cobc"
+    },
+    {
+      // Same input as docs-debug-console/M4-intcalc. The task reloads the
+      // master every time, because INTCALC changes it.
+      "name": "Debug INTCALC",
+      "type": "gdb",
+      "request": "launch",
+      "preLaunchTask": "prepare debug session M4",
+      "cobcargs": ["-x", "-I", "${workspaceFolder}/copybooks"],
+      "target": "${workspaceFolder}/src/intcalc.cbl",
+      "cwd": "${workspaceFolder}/work/debug",
+      "arguments": "20261214",
+      "env": {
+        "DD_ACCTMAST": "${workspaceFolder}/work/debug-session/m4-acctmast.dat",
+        "DD_JOURNAL": "${workspaceFolder}/work/debug-session/m4-journal.dat",
+        "DD_CTLTOT": "${workspaceFolder}/work/debug-session/m4-ctltot.txt"
+      },
+      "coverage": false,
+      "gdbpath": "gdb",
+      "cobcpath": "cobc"
     }
   ]
 }

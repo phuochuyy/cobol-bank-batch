@@ -1,0 +1,86 @@
+
+# Stop where the interest is known, before the account is changed.
++cob-break src/intcalc.cbl IF WS-INTEREST > 0
+++break intcalc.cbl:112
+Breakpoint 1: file src/intcalc.cbl, line 112.
++run 20261214
+INTCALC: business date 20261214
+
+Breakpoint 1, INTCALC_ (entry=...) at src/intcalc.cbl:112
+112	               IF WS-INTEREST > 0
+
+# 1,000,000.00 at 3.5%: exact interest 95.8904..., an ordinary rounding
++cob-show ACCT-ID ACCT-BALANCE ACCT-INT-RATE WS-INTEREST WS-NEW-BALANCE
+    ACCT-ID              [1000000001]
+    ACCT-BALANCE         [+0000001000000.00]
+    ACCT-INT-RATE        [+003.5000]
+    WS-INTEREST          [+00000000095.89]
+    WS-NEW-BALANCE       [+0000001000095.89]
++continue
+
+Breakpoint 1, INTCALC_ (entry=...) at src/intcalc.cbl:112
+112	               IF WS-INTEREST > 0
+
+# 150.00 at 3.65%: exactly 0.015, a tie. The even neighbour is 0.02.
++cob-show ACCT-ID ACCT-BALANCE ACCT-INT-RATE WS-INTEREST
+    ACCT-ID              [1000000002]
+    ACCT-BALANCE         [+0000000000150.00]
+    ACCT-INT-RATE        [+003.6500]
+    WS-INTEREST          [+00000000000.02]
++continue
+
+Breakpoint 1, INTCALC_ (entry=...) at src/intcalc.cbl:112
+112	               IF WS-INTEREST > 0
+
+# 250.00 at 3.65%: exactly 0.025, a tie again. Now the even neighbour is also 0.02, not 0.03.
++cob-show ACCT-ID ACCT-BALANCE ACCT-INT-RATE WS-INTEREST
+    ACCT-ID              [1000000003]
+    ACCT-BALANCE         [+0000000000250.00]
+    ACCT-INT-RATE        [+003.6500]
+    WS-INTEREST          [+00000000000.02]
+
+# Why do accounts 4 and 5 never reach that line? Stop at the start of 2000-PROCESS too.
++cob-break src/intcalc.cbl ADD ACCT-BALANCE TO WS-READ-AMOUNT
+++break intcalc.cbl:107
+Breakpoint 2: file src/intcalc.cbl, line 107.
++continue
+
+Breakpoint 2, INTCALC_ (entry=...) at src/intcalc.cbl:107
+107	           ADD ACCT-BALANCE TO WS-READ-AMOUNT
+
+# Account 4 is frozen (F)
++cob-show ACCT-ID ACCT-TYPE ACCT-STATUS WS-INTEREST-COUNT
+    ACCT-ID              [1000000004]
+    ACCT-TYPE            [S]
+    ACCT-STATUS          [F]
+    WS-INTEREST-COUNT    [000000003]
++continue
+
+Breakpoint 2, INTCALC_ (entry=...) at src/intcalc.cbl:107
+107	           ADD ACCT-BALANCE TO WS-READ-AMOUNT
+
+# Account 5 is a checking account (C). The count is still 3: account 4 was skipped.
++cob-show ACCT-ID ACCT-TYPE ACCT-STATUS WS-INTEREST-COUNT
+    ACCT-ID              [1000000005]
+    ACCT-TYPE            [C]
+    ACCT-STATUS          [A]
+    WS-INTEREST-COUNT    [000000003]
+
+# 95.89 + 0.02 + 0.02 = 95.93 paid to 3 of 5 accounts
++cob-break src/intcalc.cbl CLOSE ACCTMAST-FILE
+++break intcalc.cbl:202
+Breakpoint 3: file src/intcalc.cbl, line 202.
++continue
+INTCALC: READ                      5
+INTCALC: INTEREST                  3
+
+Breakpoint 3, INTCALC_ (entry=...) at src/intcalc.cbl:202
+202	           CLOSE ACCTMAST-FILE
++cob-show WS-READ-COUNT WS-INTEREST-COUNT WS-INTEREST-AMOUNT
+    WS-READ-COUNT        [000000005]
+    WS-INTEREST-COUNT    [000000003]
+    WS-INTEREST-AMOUNT   [+000000000000095.93]
++continue
+[Inferior 1 exited normally]
++print $_exitcode
+$1 = 0

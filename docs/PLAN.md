@@ -70,6 +70,10 @@ A transaction gets one code only. The rules are checked in code order and the fi
 - Applies only to savings accounts (`S`) that are active (`A`) and have a positive balance.
 - Daily interest = balance × annual rate (%) / 100 / 365.
 - Round to 2 decimal places with **banker's rounding** (`ROUNDED MODE IS NEAREST-EVEN`). This rule must be explicit because project 2 compares results byte for byte.
+- The result is rounded once, at the end. If it rounds to 0.00, the account is left alone and nothing is recorded.
+- Interest is calculated on the balance after the day's transactions are posted.
+- Each payment writes one JOURNAL record: type `I`, `JRN-TXN-ID` = `INTEREST`, time 000000. `ACCT-LAST-TXN-DATE` does not
+  change, because interest is not a customer transaction.
 - Simplification: interest is added directly to the balance every day. Real banks usually accrue interest and pay it at month end; that can be added if time allows.
 
 ### 3.4 Return codes
@@ -108,6 +112,8 @@ TXNVALID creates the file and the later steps append to it. Totals so far:
 | ACCTUPDT | READ | Transactions read from TXNSRT |
 | ACCTUPDT | DEPOSITS, WITHDRAWALS, FEES | Posted transactions by type |
 | ACCTUPDT | REJECTED | Rejected with R006 or R007 |
+| INTCALC | READ | Accounts and their total balance before interest |
+| INTCALC | INTEREST | Accounts that received interest, and the total paid |
 
 TXNSORT writes no totals, but it fails if it reads and writes different counts. RECON can also compare ACCTUPDT READ
 with TXNVALID VALID.
@@ -142,9 +148,10 @@ Directory structure, copybooks, stub programs, `run-eod.sh` with restart, data g
 - ACCTUPDT updates the master with READ/REWRITE, writes JOURNAL, and rejects R006 and R007.
 - **Done when:** rerunning with `--restart STEP30` gives the same result as a single run (thanks to the backup; `tests/test-posting.sh`).
 
-### M4. Interest: INTCALC (week 3)
+### M4. Interest: INTCALC (done)
 - Follow section 3.3 exactly.
-- **Done when:** a hand-calculated table for 3 accounts matches the program's results.
+- **Done when:** a hand-calculated table for 3 accounts matches the program's results
+  ([interest-check.md](interest-check.md), checked by `tests/test-interest.sh`).
 
 ### M5. Report and reconciliation: BRRPT, RECON (weeks 3–4)
 - The report has headings, page numbers, a page break every 55 lines, branch totals and a bank-wide total. Numbers use thousands separators (edited pictures).

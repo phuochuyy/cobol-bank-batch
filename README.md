@@ -3,7 +3,7 @@
 End-of-day batch processing for a small bank, written in COBOL in mainframe style
 and built with GnuCOBOL.
 
-> **Status:** work in progress. ACCTLOAD, TXNVALID, TXNSORT and ACCTUPDT are done; INTCALC, BRRPT and
+> **Status:** work in progress. ACCTLOAD, TXNVALID, TXNSORT, ACCTUPDT and INTCALC are done; BRRPT and
 > RECON are being implemented milestone by milestone (see [docs/PLAN.md](docs/PLAN.md)).
 
 ## What it does
@@ -55,6 +55,7 @@ scripts/run-eod.sh 20261214 --restart STEP30   # restart after a failure
 | `tests/` | Program and restart tests, and regression tests against golden files in `tests/expected/` |
 | [`docs-debug-console/`](docs-debug-console/) | Recorded gdb sessions that follow a few records through each program |
 | `docs/PLAN.md` | Business rules, reason codes, return codes and milestones |
+| [`docs/interest-check.md`](docs/interest-check.md) | Interest calculated by hand, and why banker's rounding matters |
 
 ## Related
 

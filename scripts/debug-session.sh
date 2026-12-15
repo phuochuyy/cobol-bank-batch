@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Replay a recorded debugging session and save what gdb prints.
 #
-#   scripts/debug-session.sh M1|M2|M3 [--prepare]
+#   scripts/debug-session.sh M1|M2|M3|M4 [--prepare]
 #
 # --prepare only creates the input files in work/debug-session, for debugging
 # by hand (VS Code runs it before it starts the program).
@@ -33,7 +33,12 @@ case ${1:-} in
     : > "$DD_TXNREJ"; : > "$DD_CTLTOT"     # ACCTUPDT appends to these
     DD_ACCTIN="$DIR/accounts.txt" earlier_step acctload
     DD_TXNVAL="$DIR/transactions.txt" DD_SORTWK="$W/m3-sortwk.tmp" earlier_step txnsort ;;
-  *) echo "usage: $0 M1|M2|M3 [--prepare]" >&2; exit 2 ;;
+  M4)
+    DIR=docs-debug-console/M4-intcalc SOURCES=(src/intcalc.cbl)
+    export DD_ACCTMAST="$W/m4-acctmast.dat" DD_JOURNAL="$W/m4-journal.dat" DD_CTLTOT="$W/m4-ctltot.txt"
+    : > "$DD_JOURNAL"; : > "$DD_CTLTOT"    # INTCALC appends to these
+    DD_ACCTIN="$DIR/accounts.txt" earlier_step acctload ;;
+  *) echo "usage: $0 M1|M2|M3|M4 [--prepare]" >&2; exit 2 ;;
 esac
 if [[ ${2:-} == --prepare ]]; then exit 0; fi
 

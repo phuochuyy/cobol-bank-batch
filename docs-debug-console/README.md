@@ -8,6 +8,7 @@ the COBOL fields that explain the result.
 | [M1 ACCTLOAD](M1-acctload/console.txt) | Why are 2 of 5 accounts skipped? | Record 4 fails the `NUMERIC` test because its balance contains `A`. Record 5 is valid, but its `WRITE` returns FILE STATUS 22 (duplicate key). |
 | [M2 TXNVALID](M2-txnvalid/console.txt) | How does each transaction get its reason code, and why is the RC 8? | `VALIDTXN` returns the first rule that fails, so transaction 5 breaks three rules but gets only R001. 4 of 5 rejected is above the 10% limit, hence RC 8. |
 | [M3 ACCTUPDT](M3-acctupdt/console.txt) | Why does the posting order matter, and what is rejected? | The 09:00 deposit is posted before the 10:00 withdrawal that needs it. A withdrawal that would leave -700.00 is rejected (R006), a fee that leaves -100.00 is not. The reused id gives FILE STATUS 22 (R007). |
+| [M4 INTCALC](M4-intcalc/console.txt) | How is interest rounded, and who gets none? | Exact halves go to the even cent: 0.015 and 0.025 both become 0.02. The frozen account and the checking account are skipped, so 3 of 5 are paid. |
 
 Each directory contains:
 

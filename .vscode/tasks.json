@@ -37,6 +37,13 @@
       "presentation": { "reveal": "silent" },
       "problemMatcher": []
     },
+    {
+      "label": "prepare debug session M4",
+      "type": "shell",
+      "command": "mkdir -p work/debug && scripts/debug-session.sh M4 --prepare",
+      "presentation": { "reveal": "silent" },
+      "problemMatcher": []
+    },
     { "label": "make: run end-of-day job", "type": "shell", "command": "make eod", "problemMatcher": [] },
     { "label": "make: test", "type": "shell", "command": "make test", "group": "test", "problemMatcher": [] }
   ]
