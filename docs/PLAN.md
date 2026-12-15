@@ -1,135 +1,135 @@
-# Kế hoạch: cobol-bank-batch
+# Plan: cobol-bank-batch
 
-Hệ thống xử lý batch cuối ngày (End-of-Day, EOD) cho một ngân hàng nhỏ, viết bằng COBOL theo phong cách mainframe.
-Đây là **dự án 1/2** trong bộ portfolio. Dự án 2 (`cobol-bank-modernization`) sẽ dùng lại chính hệ thống này để hiện đại hóa.
+An end-of-day (EOD) batch system for a small bank, written in COBOL in mainframe style.
+This is **project 1 of 2** in a portfolio. Project 2 (`cobol-bank-modernization`) reuses this system and modernizes it.
 
-## 1. Mục tiêu
+## 1. Goals
 
-- Chứng minh viết được COBOL kiểu doanh nghiệp: file indexed, packed decimal, SORT, báo cáo control break, xử lý lỗi, return code, restart.
-- Có test tự động và CI, như một dự án thật.
-- Có một phần chạy trên z/OS thật (IBM Z Xplore) để bù cho việc GnuCOBOL không phải mainframe.
-- Thời gian dự kiến: **5–6 tuần**.
+- Demonstrate enterprise-style COBOL: indexed files, packed decimal, SORT, control break reports, error handling, return codes, restart.
+- Have automated tests and CI, like a real project.
+- Run part of the system on real z/OS (IBM Z Xplore), since GnuCOBOL is not a mainframe.
+- Estimated duration: **5–6 weeks**.
 
-**Câu chuyện cho CV:** "Xây dựng hệ thống batch cuối ngày bằng COBOL: 7 chương trình, file indexed, packed decimal, restart sau lỗi, regression test tự động trong CI, và chạy được trên z/OS bằng JCL."
+**CV story:** "Built an end-of-day batch system in COBOL: 7 programs, indexed files, packed decimal, restart after failure, automated regression tests in CI, and runnable on z/OS with JCL."
 
-## 2. Luồng job EODBATCH
+## 2. EODBATCH job flow
 
-| Step   | Chương trình | Việc làm | Đầu vào (DD) | Đầu ra (DD) |
-|--------|--------------|----------|--------------|-------------|
-| STEP00 | ACCTLOAD | Nạp file tài khoản text vào master indexed (chỉ dùng để dựng dữ liệu) | ACCTIN | ACCTMAST |
-| STEP10 | TXNVALID | Kiểm tra giao dịch, tách file hợp lệ và file reject | TXNIN, ACCTMAST | TXNVAL, TXNREJ, CTLTOT |
-| STEP20 | TXNSORT | Sắp xếp giao dịch theo tài khoản, ngày, giờ (lệnh SORT) | TXNVAL | TXNSRT |
-| STEP25 | (backup) | Sao lưu master trước khi cập nhật tại chỗ, như IDCAMS REPRO | ACCTMAST | acctmast.bak |
-| STEP30 | ACCTUPDT | Ghi giao dịch vào master, reject khi không đủ số dư hoặc trùng mã | TXNSRT, ACCTMAST | ACCTMAST, JOURNAL, TXNREJ, CTLTOT |
-| STEP40 | INTCALC | Tính lãi ngày cho tài khoản tiết kiệm đang hoạt động | ACCTMAST | ACCTMAST, JOURNAL, CTLTOT |
-| STEP50 | BRRPT | Báo cáo cuối ngày, tổng theo chi nhánh và tổng toàn ngân hàng | JOURNAL, ACCTMAST | EODRPT |
-| STEP60 | RECON | Đối soát control totals của tất cả các step | CTLTOT, ACCTMAST | (return code) |
+| Step   | Program | Purpose | Input (DD) | Output (DD) |
+|--------|---------|---------|------------|-------------|
+| STEP00 | ACCTLOAD | Load the text account file into the indexed master (data setup only) | ACCTIN | ACCTMAST |
+| STEP10 | TXNVALID | Validate transactions, split them into valid and reject files | TXNIN, ACCTMAST | TXNVAL, TXNREJ, CTLTOT |
+| STEP20 | TXNSORT | Sort transactions by account, date, time (SORT statement) | TXNVAL | TXNSRT |
+| STEP25 | (backup) | Back up the master before the in-place update, like IDCAMS REPRO | ACCTMAST | acctmast.bak |
+| STEP30 | ACCTUPDT | Post transactions to the master, reject insufficient funds and duplicate IDs | TXNSRT, ACCTMAST | ACCTMAST, JOURNAL, TXNREJ, CTLTOT |
+| STEP40 | INTCALC | Calculate daily interest for active savings accounts | ACCTMAST | ACCTMAST, JOURNAL, CTLTOT |
+| STEP50 | BRRPT | End-of-day report with branch totals and a bank-wide total | JOURNAL, ACCTMAST | EODRPT |
+| STEP60 | RECON | Reconcile the control totals of all steps | CTLTOT, ACCTMAST | (return code) |
 
-Tên file được gán qua biến môi trường `DD_<tên>` trong `scripts/run-eod.sh`, tương tự câu lệnh DD trong JCL.
-Ngày nghiệp vụ được truyền qua command line (`ACCEPT ... FROM COMMAND-LINE`), tương tự `PARM=` trong JCL.
+Files are bound through `DD_<name>` environment variables in `scripts/run-eod.sh`, similar to DD statements in JCL.
+The business date is passed on the command line (`ACCEPT ... FROM COMMAND-LINE`), similar to `PARM=` in JCL.
 
-## 3. Quy tắc nghiệp vụ
+## 3. Business rules
 
-### 3.1 Mã lý do reject
+### 3.1 Reject reason codes
 
-| Mã   | Ý nghĩa | Step phát hiện |
-|------|---------|----------------|
-| R001 | Loại giao dịch không hợp lệ (không phải D, W, F) | TXNVALID |
-| R002 | Số tiền không phải số, hoặc bằng 0 | TXNVALID |
-| R003 | Không tìm thấy tài khoản | TXNVALID |
-| R004 | Tài khoản không hoạt động (bị phong tỏa hoặc đã đóng) | TXNVALID |
-| R005 | Ngày giao dịch khác ngày nghiệp vụ | TXNVALID |
-| R006 | Rút tiền vượt số dư | ACCTUPDT |
-| R007 | Trùng mã giao dịch | ACCTUPDT |
+| Code | Meaning | Detected by |
+|------|---------|-------------|
+| R001 | Invalid transaction type (not D, W or F) | TXNVALID |
+| R002 | Amount is not numeric, or is zero | TXNVALID |
+| R003 | Account not found | TXNVALID |
+| R004 | Account not active (frozen or closed) | TXNVALID |
+| R005 | Transaction date differs from the business date | TXNVALID |
+| R006 | Withdrawal exceeds the balance | ACCTUPDT |
+| R007 | Duplicate transaction ID | ACCTUPDT |
 
-`scripts/gen_data.py` sinh sẵn ít nhất một bản ghi lỗi cho mỗi mã.
+`scripts/gen_data.py` generates at least one bad record for each code.
 
-### 3.2 Ghi sổ
+### 3.2 Posting
 
-- **D (gửi tiền):** cộng vào số dư.
-- **W (rút tiền):** trừ số dư. Reject R006 nếu số dư sau khi trừ nhỏ hơn 0.
-- **F (phí):** luôn trừ, kể cả khi số dư bị âm (ngân hàng vẫn thu phí). Ghi chú điều này trong báo cáo.
-- Cập nhật `ACCT-LAST-TXN-DATE` cho mỗi tài khoản có giao dịch.
+- **D (deposit):** add to the balance.
+- **W (withdrawal):** subtract from the balance. Reject with R006 if the resulting balance would be below 0.
+- **F (fee):** always subtract, even if the balance becomes negative (the bank still collects its fee). Note this in the report.
+- Update `ACCT-LAST-TXN-DATE` for every account that has a transaction.
 
-### 3.3 Tính lãi (INTCALC)
+### 3.3 Interest calculation (INTCALC)
 
-- Chỉ áp dụng cho tài khoản tiết kiệm (`S`), đang hoạt động (`A`), số dư dương.
-- Lãi ngày = số dư × lãi suất năm (%) / 100 / 365.
-- Làm tròn tới 2 chữ số thập phân theo kiểu **banker's rounding** (`ROUNDED MODE IS NEAREST-EVEN`). Quy tắc này phải ghi rõ vì dự án 2 sẽ so sánh kết quả từng byte.
-- Đơn giản hóa: lãi được cộng thẳng vào số dư mỗi ngày. Ngân hàng thật thường tích lũy lãi rồi trả cuối tháng; có thể làm phần đó nếu còn thời gian.
+- Applies only to savings accounts (`S`) that are active (`A`) and have a positive balance.
+- Daily interest = balance × annual rate (%) / 100 / 365.
+- Round to 2 decimal places with **banker's rounding** (`ROUNDED MODE IS NEAREST-EVEN`). This rule must be explicit because project 2 compares results byte for byte.
+- Simplification: interest is added directly to the balance every day. Real banks usually accrue interest and pay it at month end; that can be added if time allows.
 
-### 3.4 Return code
+### 3.4 Return codes
 
-| RC | Ý nghĩa | Ví dụ |
-|----|---------|-------|
-| 0  | Bình thường | |
-| 4  | Cảnh báo, job chạy tiếp | Có giao dịch bị reject |
-| 8  | Lỗi, job dừng | Tỷ lệ reject > 10%, hoặc đối soát lệch |
-| 12 | Lỗi nghiêm trọng | FILE STATUS bất thường khi mở hoặc đọc file |
-| 16 | Abend | Lỗi không lường trước |
+| RC | Meaning | Example |
+|----|---------|---------|
+| 0  | Normal | |
+| 4  | Warning, the job continues | Some transactions were rejected |
+| 8  | Error, the job stops | Reject rate > 10%, or reconciliation mismatch |
+| 12 | Severe error | Unexpected FILE STATUS when opening or reading a file |
+| 16 | Abend | Unforeseen error |
 
-Mọi lệnh OPEN, READ, WRITE, REWRITE phải kiểm tra FILE STATUS.
+Every OPEN, READ, WRITE and REWRITE must check FILE STATUS.
 
-### 3.5 Control totals và đối soát
+### 3.5 Control totals and reconciliation
 
-Mỗi step ghi số bản ghi và tổng tiền vào CTLTOT. RECON kiểm tra:
+Each step writes its record counts and amount totals to CTLTOT. RECON checks that:
 
-- Số giao dịch đọc vào = hợp lệ + reject (STEP10).
-- Số dư đầu ngày + gửi − rút − phí + lãi = số dư cuối ngày (tổng toàn ngân hàng).
-- Lệch bất kỳ khoản nào thì RC = 8.
+- Transactions read = valid + rejected (STEP10).
+- Opening balance + deposits − withdrawals − fees + interest = closing balance (bank-wide total).
+- Any mismatch results in RC = 8.
 
-## 4. Các mốc (milestones)
+## 4. Milestones
 
-Mỗi mốc là một hoặc vài commit nhỏ, có test đi kèm.
+Each milestone is one or more small commits, with tests.
 
-### M0. Khung dự án (đã xong)
-Cấu trúc thư mục, copybook, chương trình stub, `run-eod.sh` có restart, bộ sinh dữ liệu, CI.
+### M0. Project skeleton (done)
+Directory structure, copybooks, stub programs, `run-eod.sh` with restart, data generator, CI.
 
-### M1. Nạp dữ liệu: ACCTLOAD (tuần 1)
-- Đọc ACCTIN, chuyển sang ACCTREC (số dư sang COMP-3), ghi vào file indexed.
-- Xử lý khóa trùng và FILE STATUS.
-- **Xong khi:** đọc lại master bằng một chương trình kiểm tra nhỏ thấy đúng 20 tài khoản và đúng số dư.
+### M1. Data load: ACCTLOAD (week 1)
+- Read ACCTIN, convert to ACCTREC (balance to COMP-3), write to the indexed file.
+- Handle duplicate keys and FILE STATUS.
+- **Done when:** a small check program reads the master back and finds exactly 20 accounts with the correct balances.
 
-### M2. Kiểm tra giao dịch: TXNVALID (tuần 1–2)
-- Áp dụng R001–R005, tra tài khoản bằng READ theo khóa.
-- Đặt quy tắc R001–R005 trong chương trình con `VALIDTXN` (TXNVALID gọi bằng `CALL`, trao đổi qua `LINKAGE SECTION`). Dự án 2 sẽ gọi chính chương trình con này từ REST API, nên nó không được tự mở file: TXNVALID tra tài khoản rồi truyền trạng thái tài khoản vào.
-- Ghi TXNVAL, TXNREJ và control totals.
-- **Xong khi:** mỗi mã R001–R005 xuất hiện trong TXNREJ, và RC = 4.
+### M2. Transaction validation: TXNVALID (weeks 1–2)
+- Apply R001–R005, looking up accounts with a keyed READ.
+- Put rules R001–R005 in a subprogram, `VALIDTXN` (TXNVALID invokes it with `CALL` and exchanges data through the `LINKAGE SECTION`). Project 2 will call this same subprogram from a REST API, so it must not open files itself: TXNVALID looks up the account and passes the account status in.
+- Write TXNVAL, TXNREJ and control totals.
+- **Done when:** each of the codes R001–R005 appears in TXNREJ, and RC = 4.
 
-### M3. Sắp xếp và ghi sổ: TXNSORT, ACCTUPDT (tuần 2–3)
-- TXNSORT dùng lệnh `SORT` của COBOL (thử cả USING/GIVING và INPUT/OUTPUT PROCEDURE).
-- ACCTUPDT cập nhật master bằng READ/REWRITE, ghi JOURNAL, reject R006 và R007.
-- **Xong khi:** chạy lại từ `--restart STEP30` cho đúng kết quả như chạy một lần (nhờ bản backup).
+### M3. Sort and posting: TXNSORT, ACCTUPDT (weeks 2–3)
+- TXNSORT uses the COBOL `SORT` statement (try both USING/GIVING and INPUT/OUTPUT PROCEDURE).
+- ACCTUPDT updates the master with READ/REWRITE, writes JOURNAL, and rejects R006 and R007.
+- **Done when:** rerunning with `--restart STEP30` gives the same result as a single run (thanks to the backup).
 
-### M4. Tính lãi: INTCALC (tuần 3)
-- Theo đúng mục 3.3.
-- **Xong khi:** có bảng tính tay cho 3 tài khoản khớp với kết quả chương trình.
+### M4. Interest: INTCALC (week 3)
+- Follow section 3.3 exactly.
+- **Done when:** a hand-calculated table for 3 accounts matches the program's results.
 
-### M5. Báo cáo và đối soát: BRRPT, RECON (tuần 3–4)
-- Báo cáo có tiêu đề, số trang, ngắt trang mỗi 55 dòng, tổng theo chi nhánh, tổng toàn ngân hàng. Định dạng số có dấu phân cách hàng nghìn (edited picture).
-- RECON theo mục 3.5.
-- **Xong khi:** lưu `eod-report.txt` và `txn-reject.txt` vào `tests/expected/`, `make test` pass.
+### M5. Report and reconciliation: BRRPT, RECON (weeks 3–4)
+- The report has headings, page numbers, a page break every 55 lines, branch totals and a bank-wide total. Numbers use thousands separators (edited pictures).
+- RECON follows section 3.5.
+- **Done when:** `eod-report.txt` and `txn-reject.txt` are saved in `tests/expected/` and `make test` passes.
 
-### M6. Kiểm thử (tuần 4–5)
-- Regression test bằng golden file (`tests/run-tests.sh`) chạy trong CI.
-- Unit test cho các đoạn logic quan trọng (tính lãi, kiểm tra giao dịch) bằng **COBOL Check** của Open Mainframe Project.
-- Test thêm: file đầu vào rỗng, tỷ lệ reject cao (RC = 8), restart sau lỗi giữa chừng.
+### M6. Testing (weeks 4–5)
+- Golden-file regression tests (`tests/run-tests.sh`) run in CI.
+- Unit tests for the important logic (interest calculation, transaction validation) with **COBOL Check** from the Open Mainframe Project.
+- Additional tests: empty input file, high reject rate (RC = 8), restart after a mid-job failure.
 
-### M7. Chạy trên z/OS (tuần 5)
-- Đăng ký IBM Z Xplore (miễn phí, có badge Credly).
-- Đưa ít nhất TXNVALID và ACCTUPDT lên z/OS, tạo VSAM KSDS bằng IDCAMS, viết JCL thật cho job.
-- Lưu JCL vào `zos/` và ghi lại khác biệt giữa GnuCOBOL và Enterprise COBOL trong `docs/zos-notes.md`.
+### M7. Run on z/OS (week 5)
+- Sign up for IBM Z Xplore (free, with Credly badges).
+- Port at least TXNVALID and ACCTUPDT to z/OS, create the VSAM KSDS with IDCAMS, and write real JCL for the job.
+- Save the JCL in `zos/` and record the differences between GnuCOBOL and Enterprise COBOL in `docs/zos-notes.md`.
 
-### M8. Hoàn thiện để đưa vào CV (tuần 6)
-- README: sơ đồ luồng job, ví dụ báo cáo, cách chạy trong 3 lệnh.
-- Viết một bài ngắn (blog hoặc LinkedIn) về những gì học được.
-- Gắn tag `v1.0`, chuyển repo sang public.
+### M8. Final polish for the CV (week 6)
+- README: job flow diagram, sample report, how to run in 3 commands.
+- Write a short post (blog or LinkedIn) about what was learned.
+- Tag `v1.0` and make the repo public.
 
-## 5. Ngoài phạm vi
+## 5. Out of scope
 
-- Giao diện người dùng, online transaction (CICS): để dành cho dự án 2 (REST API).
-- Nhiều loại tiền tệ, chuyển khoản giữa các tài khoản: chỉ làm nếu còn thời gian.
+- User interface and online transactions (CICS): left for project 2 (REST API).
+- Multiple currencies and transfers between accounts: only if time allows.
 
-## 6. Liên kết với dự án 2
+## 6. Link to project 2
 
-Copybook (`copybooks/*.cpy`) và các quy tắc ở mục 3 là **hợp đồng** giữa hai dự án. Dự án 2 sẽ đọc copybook để sinh schema và viết lại INTCALC để so sánh kết quả. Muốn đổi layout hay quy tắc thì cập nhật file này trước.
+The copybooks (`copybooks/*.cpy`) and the rules in section 3 are the **contract** between the two projects. Project 2 will read the copybooks to generate schemas, and will rewrite INTCALC and compare the results. To change a layout or a rule, update this file first.

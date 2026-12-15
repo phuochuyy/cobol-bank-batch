@@ -4,7 +4,7 @@ End-of-day batch processing for a small bank, written in COBOL in mainframe styl
 and built with GnuCOBOL.
 
 > **Status:** work in progress. The project skeleton is done; the programs are
-> being implemented milestone by milestone (see [docs/PLAN.md](docs/PLAN.md), in Vietnamese).
+> being implemented milestone by milestone (see [docs/PLAN.md](docs/PLAN.md)).
 
 ## What it does
 
