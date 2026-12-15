@@ -1,0 +1,97 @@
+
+# Where is VALIDTXN called from?
++cob-break src/sub/validtxn.cbl MOVE SPACES TO VALID-REASON-CODE
+++break validtxn.cbl:24
+Breakpoint 1: file src/sub/validtxn.cbl, line 24.
++run 20261214
+TXNVALID: business date 20261214
+
+Breakpoint 1, VALIDTXN_ (entry=..., b_17=..., b_30=...) at src/sub/validtxn.cbl:24
+24	           MOVE SPACES TO VALID-REASON-CODE VALID-REASON-TEXT
++backtrace 4
+#0  VALIDTXN_ (entry=..., b_17=..., b_30=...) at src/sub/validtxn.cbl:24
+#1  VALIDTXN (b_17=..., b_30=...) at validtxn.c:72
+#2  TXNVALID_ (entry=...) at txnvalid.c:723
+#3  TXNVALID () at txnvalid.c:52
++delete
+
+# Stop after each CALL, when VALIDTXN has returned its answer.
++cob-break src/txnvalid.cbl IF VALID-TXN-ACCEPTED
+++break txnvalid.cbl:146
+Breakpoint 2: file src/txnvalid.cbl, line 146.
++continue
+
+Breakpoint 2, TXNVALID_ (entry=...) at src/txnvalid.cbl:146
+146	           IF VALID-TXN-ACCEPTED
+
+# Transaction 1: valid, the reason code stays blank
++cob-show TXN-REC WS-ACCTMAST-STATUS VALID-ACCT-STATUS VALID-REASON-CODE
+    TXN-REC              [T261214000011000000001D000000005000020261214090000ATM]
+    WS-ACCTMAST-STATUS   [00]
+    VALID-ACCT-STATUS    [A]
+    VALID-REASON-CODE    [    ]
++continue
+
+Breakpoint 2, TXNVALID_ (entry=...) at src/txnvalid.cbl:146
+146	           IF VALID-TXN-ACCEPTED
+
+# Transaction 2: amount is not numeric
++cob-show TXN-REC WS-TXN-AMOUNT VALID-REASON-CODE VALID-REASON-TEXT
+    TXN-REC              [T261214000021000000002D00000ABC0000020261214091500BRN]
+    WS-TXN-AMOUNT        [+000000000000000.00]
+    VALID-REASON-CODE    [R002]
+    VALID-REASON-TEXT    [AMOUNT NOT NUMERIC                      ]
++continue
+
+Breakpoint 2, TXNVALID_ (entry=...) at src/txnvalid.cbl:146
+146	           IF VALID-TXN-ACCEPTED
+
+# Transaction 3: status 23, the account is not in the master
++cob-show TXN-REC WS-ACCTMAST-STATUS VALID-ACCT-STATUS VALID-REASON-CODE
+    TXN-REC              [T261214000039999999999D000000005000020261214093000WEB]
+    WS-ACCTMAST-STATUS   [23]
+    VALID-ACCT-STATUS    [ ]
+    VALID-REASON-CODE    [R003]
++continue
+
+Breakpoint 2, TXNVALID_ (entry=...) at src/txnvalid.cbl:146
+146	           IF VALID-TXN-ACCEPTED
+
+# Transaction 4: the account exists but is frozen
++cob-show TXN-REC WS-ACCTMAST-STATUS VALID-ACCT-STATUS VALID-REASON-CODE
+    TXN-REC              [T261214000041000000007D000000005000020261214094500MOB]
+    WS-ACCTMAST-STATUS   [00]
+    VALID-ACCT-STATUS    [F]
+    VALID-REASON-CODE    [R004]
++continue
+
+Breakpoint 2, TXNVALID_ (entry=...) at src/txnvalid.cbl:146
+146	           IF VALID-TXN-ACCEPTED
+
+# Transaction 5: wrong type, unknown account and old date. Only R001 is reported.
++cob-show TXN-REC WS-ACCTMAST-STATUS VALID-REASON-CODE VALID-REASON-TEXT
+    TXN-REC              [T261214000059999999999X000000005000020200101100000WEB]
+    WS-ACCTMAST-STATUS   [23]
+    VALID-REASON-CODE    [R001]
+    VALID-REASON-TEXT    [INVALID TRANSACTION TYPE                ]
+
+# Why does the program end with RC 8 and not 4?
++cob-break src/txnvalid.cbl WHEN WS-READ-COUNT = 0
+++break txnvalid.cbl:259
+Breakpoint 3: file src/txnvalid.cbl, line 259.
++continue
+TXNVALID: READ                      5
+TXNVALID: VALID                     1
+TXNVALID: REJECTED                  4
+
+Breakpoint 3, TXNVALID_ (entry=...) at src/txnvalid.cbl:259
+259	               WHEN WS-READ-COUNT = 0
++cob-show WS-READ-COUNT WS-REJECT-COUNT WS-REJECT-LIMIT-PCT
+    WS-READ-COUNT        [000000005]
+    WS-REJECT-COUNT      [000000004]
+    WS-REJECT-LIMIT-PCT  [010]
++continue
+TXNVALID: reject rate is above the limit
+[Inferior 1 exited with code 010]
++print $_exitcode
+$1 = 8

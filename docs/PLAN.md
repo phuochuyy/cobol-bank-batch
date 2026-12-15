@@ -108,7 +108,7 @@ RECON checks that:
 
 ## 4. Milestones
 
-Each milestone is one or more small commits, with tests.
+Each milestone is one or more small commits, with tests and a recorded debug session in `docs-debug-console/`.
 
 ### M0. Project skeleton (done)
 Directory structure, copybooks, stub programs, `run-eod.sh` with restart, data generator, CI.

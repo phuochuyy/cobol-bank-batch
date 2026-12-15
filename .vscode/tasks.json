@@ -15,6 +15,14 @@
         }
       }
     },
+    {
+      "label": "prepare debug files",
+      "detail": "Create the directory that the debugger builds and runs in",
+      "type": "shell",
+      "command": "mkdir -p work/debug",
+      "presentation": { "reveal": "silent" },
+      "problemMatcher": []
+    },
     { "label": "make: run end-of-day job", "type": "shell", "command": "make eod", "problemMatcher": [] },
     { "label": "make: test", "type": "shell", "command": "make test", "group": "test", "problemMatcher": [] }
   ]

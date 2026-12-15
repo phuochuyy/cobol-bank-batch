@@ -1,0 +1,38 @@
+# Debug sessions
+
+Each session follows a handful of records through one program in gdb, and shows
+the COBOL fields that explain the result.
+
+| Session | Question | What the fields show |
+|---------|----------|----------------------|
+| [M1 ACCTLOAD](M1-acctload/console.txt) | Why are 2 of 5 accounts skipped? | Record 4 fails the `NUMERIC` test because its balance contains `A`. Record 5 is valid, but its `WRITE` returns FILE STATUS 22 (duplicate key). |
+| [M2 TXNVALID](M2-txnvalid/console.txt) | How does each transaction get its reason code, and why is the RC 8? | `VALIDTXN` returns the first rule that fails, so transaction 5 breaks three rules but gets only R001. 4 of 5 rejected is above the 10% limit, hence RC 8. |
+
+Each directory contains:
+
+- the input: a few records, one per case
+- `session.gdb`: the debugger commands, with the reason for each step
+- `console.txt`: what gdb printed
+
+`M1-debug5line-debug-console.txt` is the first M1 session, run by hand.
+
+## Replay a session
+
+Requires gdb (`sudo apt install gdb`).
+
+```sh
+scripts/debug-session.sh M1     # builds, runs session.gdb, rewrites console.txt
+git diff docs-debug-console     # empty unless the program behaves differently
+```
+
+To step through the same input by hand, open the program in VS Code, choose its
+configuration under Run and Debug, and press F5. Run `make eod` once before M2:
+it creates the account master that TXNVALID reads.
+
+## Reading the log
+
+- Lines that start with `+` are the commands; lines that start with `#` are notes.
+- `cob-break` and `cob-show` come from [`scripts/cobol-gdb.py`](../scripts/cobol-gdb.py).
+  cobc translates COBOL to C and renames every field (`WS-READ-COUNT` becomes `f_80`).
+  `cob-show` finds the field by its COBOL name and decodes it, including packed decimal.
+- gdb prints the exit code in octal: `exited with code 010` is RC 8.

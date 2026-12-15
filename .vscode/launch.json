@@ -2,13 +2,43 @@
   "version": "0.2.0",
   "configurations": [
     {
+      // F5 on an open src/*.cbl. Builds and runs in work/debug, which git ignores.
+      // The env entries are the DD statements, "arguments" is the PARM (business date).
       "name": "Debug current COBOL program",
       "type": "gdb",
       "request": "launch",
-      "cobcargs": ["-x", "-I", "copybooks"],
+      "preLaunchTask": "prepare debug files",
+      "cobcargs": ["-x", "-I", "${workspaceFolder}/copybooks"],
       "target": "${file}",
-      "cwd": "${workspaceFolder}",
-      "arguments": "",
+      "cwd": "${workspaceFolder}/work/debug",
+      "arguments": "20261214",
+      "env": {
+        "DD_ACCTIN": "${workspaceFolder}/docs-debug-console/M1-acctload/accounts.txt",
+        "DD_ACCTMAST": "${workspaceFolder}/work/debug/mast.dat",
+        "DD_ACCTOUT": "${workspaceFolder}/work/debug/out.txt"
+      },
+      "coverage": false,
+      "gdbpath": "gdb",
+      "cobcpath": "cobc"
+    },
+    {
+      // Reads the master that "make eod" leaves in work/
+      "name": "Debug TXNVALID with VALIDTXN",
+      "type": "gdb",
+      "request": "launch",
+      "preLaunchTask": "prepare debug files",
+      "cobcargs": ["-x", "-I", "${workspaceFolder}/copybooks"],
+      "target": "${workspaceFolder}/src/txnvalid.cbl",
+      "group": ["${workspaceFolder}/src/sub/validtxn.cbl"],
+      "cwd": "${workspaceFolder}/work/debug",
+      "arguments": "20261214",
+      "env": {
+        "DD_TXNIN": "${workspaceFolder}/docs-debug-console/M2-txnvalid/transactions.txt",
+        "DD_ACCTMAST": "${workspaceFolder}/work/acctmast.dat",
+        "DD_TXNVAL": "${workspaceFolder}/work/debug/txn-valid.dat",
+        "DD_TXNREJ": "${workspaceFolder}/work/debug/txn-reject.txt",
+        "DD_CTLTOT": "${workspaceFolder}/work/debug/ctltot.txt"
+      },
       "coverage": false,
       "gdbpath": "gdb",
       "cobcpath": "cobc"
