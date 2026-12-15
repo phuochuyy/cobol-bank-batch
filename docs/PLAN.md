@@ -33,6 +33,8 @@ The business date is passed on the command line (`ACCEPT ... FROM COMMAND-LINE`)
 the STEP25 backup, and at STEP35–STEP40 the STEP35 backup. STEP50 and STEP60 do not change those files, so
 nothing is restored.
 
+`ACCTDUMP` is a utility outside the job. It unloads the master to text in the ACCTIN layout, for checks and tests.
+
 ## 3. Business rules
 
 ### 3.1 Reject reason codes
@@ -78,6 +80,9 @@ Every OPEN, READ, WRITE and REWRITE must check FILE STATUS.
 The reject rate is checked by TXNVALID only: rejected / read in STEP10, and RC = 8 when it is above 10%.
 Many invalid records mean the input file itself is suspect. Rejects in ACCTUPDT (R006, R007) are RC = 4 at most.
 
+ACCTLOAD skips invalid and duplicate accounts (the first record for an ID wins), lists them, and ends with RC = 8.
+It also ends with RC = 8 when no account was loaded: the batch must not run on an incomplete master.
+
 ### 3.5 Control totals and reconciliation
 
 Each step writes its record counts and amount totals to CTLTOT. RECON checks that:
@@ -93,10 +98,10 @@ Each milestone is one or more small commits, with tests.
 ### M0. Project skeleton (done)
 Directory structure, copybooks, stub programs, `run-eod.sh` with restart, data generator, CI.
 
-### M1. Data load: ACCTLOAD (week 1)
+### M1. Data load: ACCTLOAD (done)
 - Read ACCTIN, convert to ACCTREC (balance to COMP-3), write to the indexed file.
 - Handle duplicate keys and FILE STATUS.
-- **Done when:** a small check program reads the master back and finds exactly 20 accounts with the correct balances.
+- **Done when:** a small check program reads the master back and finds exactly 20 accounts with the correct balances (`ACCTDUMP`, run by `tests/test-acctload.sh`).
 
 ### M2. Transaction validation: TXNVALID (weeks 1–2)
 - Apply R001–R005, looking up accounts with a keyed READ.
