@@ -3,8 +3,8 @@
 End-of-day batch processing for a small bank, written in COBOL in mainframe style
 and built with GnuCOBOL.
 
-> **Status:** work in progress. The project skeleton, the account load (ACCTLOAD) and the transaction
-> validation (TXNVALID) are done; the other programs are being implemented milestone by milestone (see [docs/PLAN.md](docs/PLAN.md)).
+> **Status:** work in progress. ACCTLOAD, TXNVALID, TXNSORT and ACCTUPDT are done; INTCALC, BRRPT and
+> RECON are being implemented milestone by milestone (see [docs/PLAN.md](docs/PLAN.md)).
 
 ## What it does
 

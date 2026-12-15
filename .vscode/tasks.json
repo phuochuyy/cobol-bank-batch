@@ -23,6 +23,20 @@
       "presentation": { "reveal": "silent" },
       "problemMatcher": []
     },
+    {
+      "label": "prepare debug session M2",
+      "type": "shell",
+      "command": "mkdir -p work/debug && scripts/debug-session.sh M2 --prepare",
+      "presentation": { "reveal": "silent" },
+      "problemMatcher": []
+    },
+    {
+      "label": "prepare debug session M3",
+      "type": "shell",
+      "command": "mkdir -p work/debug && scripts/debug-session.sh M3 --prepare",
+      "presentation": { "reveal": "silent" },
+      "problemMatcher": []
+    },
     { "label": "make: run end-of-day job", "type": "shell", "command": "make eod", "problemMatcher": [] },
     { "label": "make: test", "type": "shell", "command": "make test", "group": "test", "problemMatcher": [] }
   ]

@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Replay a recorded debugging session and save what gdb prints.
 #
-#   scripts/debug-session.sh M1|M2
+#   scripts/debug-session.sh M1|M2|M3 [--prepare]
+#
+# --prepare only creates the input files in work/debug-session, for debugging
+# by hand (VS Code runs it before it starts the program).
 #
 # Each docs-debug-console/M*/ directory has a small input file and session.gdb,
 # the commands of the session. The output goes to console.txt next to them.
@@ -10,19 +13,29 @@ cd "$(dirname "$0")/.."
 
 W=work/debug-session
 mkdir -p "$W"
+# earlier_step NAME: run a step that comes before the program in the job
+earlier_step() { make -s "bin/$1"; "bin/$1" 20261214 > "$W/$1.log" 2>&1; }
+
 case ${1:-} in
   M1)
     DIR=docs-debug-console/M1-acctload SOURCES=(src/acctload.cbl)
     export DD_ACCTIN="$DIR/accounts.txt" DD_ACCTMAST="$W/m1-acctmast.dat" ;;
   M2)
     DIR=docs-debug-console/M2-txnvalid SOURCES=(src/txnvalid.cbl src/sub/validtxn.cbl)
-    make -s bin/acctload
-    DD_ACCTIN=data/accounts.txt DD_ACCTMAST="$W/m2-acctmast.dat" \
-      bin/acctload 20261214 > "$W/acctload.log" 2>&1
     export DD_TXNIN="$DIR/transactions.txt" DD_ACCTMAST="$W/m2-acctmast.dat" \
-      DD_TXNVAL="$W/txn-valid.dat" DD_TXNREJ="$W/txn-reject.txt" DD_CTLTOT="$W/ctltot.txt" ;;
-  *) echo "usage: $0 M1|M2" >&2; exit 2 ;;
+      DD_TXNVAL="$W/m2-txn-valid.dat" DD_TXNREJ="$W/m2-txn-reject.txt" DD_CTLTOT="$W/m2-ctltot.txt"
+    DD_ACCTIN=data/accounts.txt earlier_step acctload ;;
+  M3)
+    DIR=docs-debug-console/M3-acctupdt SOURCES=(src/acctupdt.cbl)
+    export DD_ACCTMAST="$W/m3-acctmast.dat" DD_TXNSRT="$W/m3-txn-sorted.dat" \
+      DD_TXNIDWK="$W/m3-txnid.tmp" DD_JOURNAL="$W/m3-journal.dat" \
+      DD_TXNREJ="$W/m3-txn-reject.txt" DD_CTLTOT="$W/m3-ctltot.txt"
+    : > "$DD_TXNREJ"; : > "$DD_CTLTOT"     # ACCTUPDT appends to these
+    DD_ACCTIN="$DIR/accounts.txt" earlier_step acctload
+    DD_TXNVAL="$DIR/transactions.txt" DD_SORTWK="$W/m3-sortwk.tmp" earlier_step txnsort ;;
+  *) echo "usage: $0 M1|M2|M3 [--prepare]" >&2; exit 2 ;;
 esac
+if [[ ${2:-} == --prepare ]]; then exit 0; fi
 
 # -fdump=ALL makes cobc keep the fields that the program itself hardly uses
 pgm="$W/$(basename "${SOURCES[0]}" .cbl)"

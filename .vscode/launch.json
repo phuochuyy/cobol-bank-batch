@@ -22,11 +22,11 @@
       "cobcpath": "cobc"
     },
     {
-      // Reads the master that "make eod" leaves in work/
+      // Same input as docs-debug-console/M2-txnvalid
       "name": "Debug TXNVALID with VALIDTXN",
       "type": "gdb",
       "request": "launch",
-      "preLaunchTask": "prepare debug files",
+      "preLaunchTask": "prepare debug session M2",
       "cobcargs": ["-x", "-I", "${workspaceFolder}/copybooks"],
       "target": "${workspaceFolder}/src/txnvalid.cbl",
       "group": ["${workspaceFolder}/src/sub/validtxn.cbl"],
@@ -34,10 +34,33 @@
       "arguments": "20261214",
       "env": {
         "DD_TXNIN": "${workspaceFolder}/docs-debug-console/M2-txnvalid/transactions.txt",
-        "DD_ACCTMAST": "${workspaceFolder}/work/acctmast.dat",
-        "DD_TXNVAL": "${workspaceFolder}/work/debug/txn-valid.dat",
-        "DD_TXNREJ": "${workspaceFolder}/work/debug/txn-reject.txt",
-        "DD_CTLTOT": "${workspaceFolder}/work/debug/ctltot.txt"
+        "DD_ACCTMAST": "${workspaceFolder}/work/debug-session/m2-acctmast.dat",
+        "DD_TXNVAL": "${workspaceFolder}/work/debug-session/m2-txn-valid.dat",
+        "DD_TXNREJ": "${workspaceFolder}/work/debug-session/m2-txn-reject.txt",
+        "DD_CTLTOT": "${workspaceFolder}/work/debug-session/m2-ctltot.txt"
+      },
+      "coverage": false,
+      "gdbpath": "gdb",
+      "cobcpath": "cobc"
+    },
+    {
+      // Same input as docs-debug-console/M3-acctupdt. The task reloads the
+      // master every time, because ACCTUPDT changes it.
+      "name": "Debug ACCTUPDT",
+      "type": "gdb",
+      "request": "launch",
+      "preLaunchTask": "prepare debug session M3",
+      "cobcargs": ["-x", "-I", "${workspaceFolder}/copybooks"],
+      "target": "${workspaceFolder}/src/acctupdt.cbl",
+      "cwd": "${workspaceFolder}/work/debug",
+      "arguments": "20261214",
+      "env": {
+        "DD_TXNSRT": "${workspaceFolder}/work/debug-session/m3-txn-sorted.dat",
+        "DD_ACCTMAST": "${workspaceFolder}/work/debug-session/m3-acctmast.dat",
+        "DD_TXNIDWK": "${workspaceFolder}/work/debug-session/m3-txnid.tmp",
+        "DD_JOURNAL": "${workspaceFolder}/work/debug-session/m3-journal.dat",
+        "DD_TXNREJ": "${workspaceFolder}/work/debug-session/m3-txn-reject.txt",
+        "DD_CTLTOT": "${workspaceFolder}/work/debug-session/m3-ctltot.txt"
       },
       "coverage": false,
       "gdbpath": "gdb",

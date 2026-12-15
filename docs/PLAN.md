@@ -58,7 +58,12 @@ A transaction gets one code only. The rules are checked in code order and the fi
 - **D (deposit):** add to the balance.
 - **W (withdrawal):** subtract from the balance. Reject with R006 if the resulting balance would be below 0.
 - **F (fee):** always subtract, even if the balance becomes negative (the bank still collects its fee). Note this in the report.
-- Update `ACCT-LAST-TXN-DATE` for every account that has a transaction.
+- Update `ACCT-LAST-TXN-DATE` for every account with a posted transaction.
+- Transactions are posted in the order account, date, time. Equal keys keep their input order.
+- **R007:** the first record in that order keeps the ID and every later one is rejected, on any account. An ID counts as
+  used even if its first transaction was rejected with R006. R007 is checked before R006, so a duplicate is never
+  evaluated. Only IDs within one run are compared.
+- Every posted transaction writes one JOURNAL record (copybook `JRNREC`) with the balance before and after.
 
 ### 3.3 Interest calculation (INTCALC)
 
@@ -99,6 +104,13 @@ TXNVALID creates the file and the later steps append to it. Totals so far:
 | TXNVALID | READ | Transactions read |
 | TXNVALID | VALID | Written to TXNVAL |
 | TXNVALID | REJECTED | Written to TXNREJ; a non-numeric amount counts as 0 |
+| ACCTUPDT | OPENING-BALANCE | Accounts and their total balance before posting |
+| ACCTUPDT | READ | Transactions read from TXNSRT |
+| ACCTUPDT | DEPOSITS, WITHDRAWALS, FEES | Posted transactions by type |
+| ACCTUPDT | REJECTED | Rejected with R006 or R007 |
+
+TXNSORT writes no totals, but it fails if it reads and writes different counts. RECON can also compare ACCTUPDT READ
+with TXNVALID VALID.
 
 RECON checks that:
 
@@ -124,10 +136,11 @@ Directory structure, copybooks, stub programs, `run-eod.sh` with restart, data g
 - Write TXNVAL, TXNREJ and control totals.
 - **Done when:** each of the codes R001–R005 appears in TXNREJ, and RC = 4.
 
-### M3. Sort and posting: TXNSORT, ACCTUPDT (weeks 2–3)
-- TXNSORT uses the COBOL `SORT` statement (try both USING/GIVING and INPUT/OUTPUT PROCEDURE).
+### M3. Sort and posting: TXNSORT, ACCTUPDT (done)
+- TXNSORT uses the COBOL `SORT` statement (try both USING/GIVING and INPUT/OUTPUT PROCEDURE). Both
+  give the same file; the procedure form is used because it can check each FILE STATUS and count records.
 - ACCTUPDT updates the master with READ/REWRITE, writes JOURNAL, and rejects R006 and R007.
-- **Done when:** rerunning with `--restart STEP30` gives the same result as a single run (thanks to the backup).
+- **Done when:** rerunning with `--restart STEP30` gives the same result as a single run (thanks to the backup; `tests/test-posting.sh`).
 
 ### M4. Interest: INTCALC (week 3)
 - Follow section 3.3 exactly.
