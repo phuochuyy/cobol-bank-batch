@@ -5,8 +5,10 @@ SRC       := $(wildcard src/*.cbl)
 BIN       := $(patsubst src/%.cbl,bin/%,$(SRC))
 CPY       := $(wildcard copybooks/*.cpy)
 BUSINESS_DATE ?= 20261214
+# The balances in data/accounts.txt are those at the close of this day
+OPENING_DATE  ?= 20261213
 
-.PHONY: all clean data eod test unit
+.PHONY: all clean data init eod test unit
 all: $(BIN)
 
 # $< is the main program; any other .cbl prerequisite is a subprogram that is
@@ -25,9 +27,18 @@ bin:
 data:
 	python3 scripts/gen_data.py --date $(BUSINESS_DATE) --out data
 
-# Run the whole end-of-day job (like submitting the JCL).
+# Start again from the sample balances: throws away the master and its history.
+init: all
+	scripts/init-master.sh $(OPENING_DATE) --force
+
+# The first "make eod" loads the master itself
+work/dayctl.txt: | $(BIN)
+	scripts/init-master.sh $(OPENING_DATE)
+
+# Run the whole end-of-day job (like submitting the JCL). A business date can be
+# processed once: run "make init" first to repeat it.
 # RC 4 is a warning, not a failure, so it must not stop make or CI.
-eod: all
+eod: all | work/dayctl.txt
 	scripts/run-eod.sh $(BUSINESS_DATE) || [ $$? -eq 4 ]
 
 # Unit tests of single paragraphs with COBOL Check. Needs Java, and the network

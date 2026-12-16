@@ -144,6 +144,24 @@
       "coverage": false,
       "gdbpath": "gdb",
       "cobcpath": "cobc"
+    },
+    {
+      // Same input as docs-debug-console/M6b-dayctl. "arguments" is the whole PARM.
+      "name": "Debug DAYCTL",
+      "type": "gdb",
+      "request": "launch",
+      "preLaunchTask": "prepare debug session M6b",
+      "cobcargs": ["-x", "-I", "${workspaceFolder}/copybooks"],
+      "target": "${workspaceFolder}/src/dayctl.cbl",
+      "cwd": "${workspaceFolder}/work/debug",
+      "arguments": "20270101 OPEN",
+      "env": {
+        "DD_ACCTMAST": "${workspaceFolder}/work/debug-session/m6b-acctmast.dat",
+        "DD_DAYCTL": "${workspaceFolder}/work/debug-session/m6b-dayctl.txt"
+      },
+      "coverage": false,
+      "gdbpath": "gdb",
+      "cobcpath": "cobc"
     }
   ]
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Replay a recorded debugging session and save what gdb prints.
 #
-#   scripts/debug-session.sh M1|M2|M3|M4|M5-brrpt|M5-recon|M6 [--prepare]
+#   scripts/debug-session.sh M1|M2|M3|M4|M5-brrpt|M5-recon|M6|M6b [--prepare]
 #
 # --prepare only creates the input files in work/debug-session, for debugging
 # by hand (VS Code runs it before it starts the program).
@@ -52,7 +52,12 @@ case ${1:-} in
     export DD_ACCTMAST="$W/m6-acctmast.dat" DD_JOURNAL=/dev/full DD_CTLTOT="$W/m6-ctltot.txt"
     : > "$DD_CTLTOT"                       # INTCALC appends to it
     DD_ACCTIN="$DIR/accounts.txt" earlier_step acctload ;;
-  *) echo "usage: $0 M1|M2|M3|M4|M5-brrpt|M5-recon|M6 [--prepare]" >&2; exit 2 ;;
+  M6b)
+    DIR=docs-debug-console/M6b-dayctl SOURCES=(src/dayctl.cbl)
+    export DD_ACCTMAST="$W/m6b-acctmast.dat" DD_DAYCTL="$W/m6b-dayctl.txt"
+    cp "$DIR/dayctl.txt" "$DD_DAYCTL"      # DAYCTL appends to it
+    DD_ACCTIN="$DIR/accounts.txt" earlier_step acctload ;;
+  *) echo "usage: $0 M1|M2|M3|M4|M5-brrpt|M5-recon|M6|M6b [--prepare]" >&2; exit 2 ;;
 esac
 if [[ ${2:-} == --prepare ]]; then exit 0; fi
 

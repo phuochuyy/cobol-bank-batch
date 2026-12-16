@@ -83,6 +83,7 @@ snapshot() {
   (cd "$T/job" && tail -n +1 dump.txt txn-reject.txt ctltot.txt journal.dat)
 }
 : > "$T/job.log"
+WORK_DIR="$T/job" "$ROOT/scripts/init-master.sh" 20261213 --force >> "$T/job.log" 2>&1
 expect "sample job" "$(job)" 4
 once=$(snapshot)
 

@@ -1,0 +1,84 @@
+
+# Symptom: 20261231 was closed normally, but the job for 20270101 is refused with RC 8. Is the date wrong?
++cob-break src/dayctl.cbl IF WS-BUSINESS-DATE-N NOT = WS-NEXT-DATE
+++break dayctl.cbl:159
+Breakpoint 1: file src/dayctl.cbl, line 159.
++run 20270101 OPEN
+DAYCTL: OPEN     business date 20270101
+
+Breakpoint 1, DAYCTL_ (entry=...) at src/dayctl.cbl:159
+159	           IF WS-BUSINESS-DATE-N NOT = WS-NEXT-DATE
+
+# The last record of the history is the closed day 20261231. The day after it is in the next month and year.
++cob-show WS-DAY-COUNT WS-LAST-DATE WS-LAST-STATUS WS-NEXT-DATE WS-BUSINESS-DATE
+    WS-DAY-COUNT         [0000003]
+    WS-LAST-DATE         [20261231]
+    WS-LAST-STATUS       [C]
+    WS-NEXT-DATE         [20270101]
+    WS-BUSINESS-DATE     [20270101]
+
+# The dates agree, so that is not the reason. The next check compares the master with the last close.
++cob-break src/dayctl.cbl IF WS-MASTER-COUNT NOT = WS-LAST-COUNT
+++break dayctl.cbl:166
+Breakpoint 2: file src/dayctl.cbl, line 166.
++continue
+
+Breakpoint 2, DAYCTL_ (entry=...) at src/dayctl.cbl:166
+166	           IF WS-MASTER-COUNT NOT = WS-LAST-COUNT
++cob-show WS-LAST-COUNT WS-MASTER-COUNT
+    WS-LAST-COUNT        [000000003]
+    WS-MASTER-COUNT      [000000003]
++cob-show WS-LAST-BALANCE WS-MASTER-BALANCE
+    WS-LAST-BALANCE      [+000000000002000.00]
+    WS-MASTER-BALANCE    [+000000000002000.50]
+
+# No account is missing, but there is 0.50 more than at the close. Which account? Look at each one while it is added up.
++delete
++cob-break src/dayctl.cbl ADD ACCT-BALANCE TO WS-MASTER-BALANCE
+++break dayctl.cbl:276
+Breakpoint 3: file src/dayctl.cbl, line 276.
++run 20270101 OPEN
+DAYCTL: OPEN     business date 20270101
+
+Breakpoint 3, DAYCTL_ (entry=...) at src/dayctl.cbl:276
+276	               ADD ACCT-BALANCE TO WS-MASTER-BALANCE
++cob-show ACCT-ID ACCT-BALANCE
+    ACCT-ID              [1000000001]
+    ACCT-BALANCE         [+0000000001000.50]
++continue
+
+Breakpoint 3, DAYCTL_ (entry=...) at src/dayctl.cbl:276
+276	               ADD ACCT-BALANCE TO WS-MASTER-BALANCE
++cob-show ACCT-ID ACCT-BALANCE
+    ACCT-ID              [1000000002]
+    ACCT-BALANCE         [+0000000000250.00]
++continue
+
+Breakpoint 3, DAYCTL_ (entry=...) at src/dayctl.cbl:276
+276	               ADD ACCT-BALANCE TO WS-MASTER-BALANCE
++cob-show ACCT-ID ACCT-BALANCE
+    ACCT-ID              [1000000003]
+    ACCT-BALANCE         [+0000000000750.00]
+
+# Account 1000000001 has the odd 0.50. The journal of 20261231 in the archive shows what its balance should be.
++delete
+
+# The day is not opened: the history must still have 3 records.
++cob-break src/dayctl.cbl MOVE 8 TO RETURN-CODE
+++break dayctl.cbl:346
+Breakpoint 4: file src/dayctl.cbl, line 346.
++continue
+DAYCTL: the master changed after 20261231 was closed
+DAYCTL:   closed with           3 accounts               2,000.00
+DAYCTL:   now                   3 accounts               2,000.50
+
+Breakpoint 4, DAYCTL_ (entry=...) at src/dayctl.cbl:346
+346	           MOVE 8 TO RETURN-CODE
++cob-show WS-DAY-COUNT WS-LAST-DATE WS-LAST-STATUS
+    WS-DAY-COUNT         [0000003]
+    WS-LAST-DATE         [20261231]
+    WS-LAST-STATUS       [C]
++continue
+[Inferior 1 exited with code 010]
++print $_exitcode
+$1 = 8

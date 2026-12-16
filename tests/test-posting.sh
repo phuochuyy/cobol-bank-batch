@@ -94,6 +94,7 @@ snapshot() {
   (cd "$T/$1" && tail -n +1 dump.txt txn-reject.txt ctltot.txt journal.dat)
 }
 : > "$T/job.log"
+for name in once fail; do WORK_DIR="$T/$name" "$ROOT/scripts/init-master.sh" 20261213 --force >> "$T/job.log" 2>&1; done
 expect "sample job" "$(job once)" 4
 once=$(snapshot once)
 expect "sample: return codes" "$(post sample "$ROOT/data/accounts.txt" "$T/once/txn-valid.dat")" "0 4"

@@ -68,6 +68,7 @@ expect "missing journal" "$RC" 12
 
 # ---- Sample job ------------------------------------------------------
 job() { local rc=0; WORK_DIR="$T/job" "$ROOT/scripts/run-eod.sh" 20261214 "$@" > "$T/job.log" 2>&1 || rc=$?; echo "$rc"; }
+WORK_DIR="$T/job" "$ROOT/scripts/init-master.sh" 20261213 --force > "$T/init.log" 2>&1
 expect "sample job" "$(job)" 4
 DIR="$T/sample"; mkdir -p "$DIR"
 cp "$T/job/eod-report.txt" "$DIR/report"

@@ -12,6 +12,7 @@ the COBOL fields that explain the result.
 | [M5 BRRPT](M5-brrpt/console.txt) | When does a branch end, and who prints the last one? | The break happens when `SORT-BRANCH` differs from `WS-CURRENT-BRANCH`. No record follows the last branch, so it is finished after the loop. |
 | [M5 RECON](M5-recon/console.txt) | The job is out of balance: where did 0.10 come from? | Checks 1 to 4 agree, so every step before the interest is proven. Only the master itself differs: it changed after INTCALC read it, without a record. |
 | [M6 INTCALC](M6-intcalc/console.txt) | INTCALC ended with RC 0, so why is its interest not in the journal? | A real bug, found by the full-disk test. The operating system refuses the data with error 28 (no space left), but only during `CLOSE`, and GnuCOBOL still returns FILE STATUS 00. RECON now compares the journal with the control totals. |
+| [M6b DAYCTL](M6b-dayctl/console.txt) | The day before was closed normally, so why is the next day refused? | The date is right, also across the end of the year. But the master has 0.50 more than at the close, on account 1000000001. |
 
 Each directory contains:
 
@@ -26,7 +27,7 @@ Each directory contains:
 Requires gdb (`sudo apt install gdb`).
 
 ```sh
-scripts/debug-session.sh M1     # or M2, M3, M4, M5-brrpt, M5-recon, M6
+scripts/debug-session.sh M1     # or M2, M3, M4, M5-brrpt, M5-recon, M6, M6b
                                 # builds, runs session.gdb, rewrites console.txt
 git diff docs-debug-console     # empty unless the program behaves differently
 ```

@@ -1,5 +1,5 @@
       *================================================================*
-      * ACCTLOAD - STEP00
+      * ACCTLOAD - initial load, scripts/init-master.sh
       * Load the account text file into the indexed account master.
       *
       * Input : ACCTIN   (LINE SEQUENTIAL, copybook ACCTIN)

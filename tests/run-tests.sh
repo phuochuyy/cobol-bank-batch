@@ -18,6 +18,7 @@ done
 echo "### full job"
 export WORK_DIR="$ROOT/work/test"
 rm -rf "${WORK_DIR:?}"
+"$ROOT/scripts/init-master.sh" 20261213
 rc=0
 "$ROOT/scripts/run-eod.sh" 20261214 || rc=$?
 if (( rc == EXPECTED_RC )); then

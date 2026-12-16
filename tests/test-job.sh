@@ -13,12 +13,18 @@ expect() {  # NAME ACTUAL WANTED
   if [[ $2 == "$3" ]]; then echo "PASS job: $1"
   else echo "FAIL job: $1: got"; echo "$2"; echo "wanted"; echo "$3"; status=1; fi
 }
-# job NAME [--restart STEPnn]: run in $T/NAME, log to $T/NAME.log, print the RC
-job() {
+# eod NAME DATE [--restart STEPnn]: run in $T/NAME, log to $T/NAME.log, print the RC
+eod() {
   local rc=0
-  WORK_DIR="$T/$1" "$ROOT/scripts/run-eod.sh" 20261214 "${@:2}" > "$T/$1.log" 2>&1 || rc=$?
+  WORK_DIR="$T/$1" "$ROOT/scripts/run-eod.sh" "${@:2}" > "$T/$1.log" 2>&1 || rc=$?
   echo "$rc"
 }
+# job NAME [--restart STEPnn]: the sample day. A new NAME starts with a new master.
+job() {
+  if [[ ! -e $T/$1 ]]; then init "$1" 20261213; fi
+  eod "$1" 20261214 "${@:2}"
+}
+init() { WORK_DIR="$T/$1" "$ROOT/scripts/init-master.sh" "$2" > "$T/$1-init.log" 2>&1; }
 # dump NAME: the master as text; result NAME: everything the job leaves behind
 dump() { DD_ACCTMAST="$T/$1/acctmast.dat" DD_ACCTOUT="$T/$1/dump.txt" "$ROOT/bin/acctdump" > /dev/null 2>&1; cat "$T/$1/dump.txt"; }
 result() { dump "$1"; (cd "$T/$1" && tail -n +1 txn-reject.txt ctltot.txt journal.dat eod-report.txt); }
@@ -32,7 +38,7 @@ input no-txns-data
 : > "$DATA_DIR/transactions.txt"
 expect "no transactions: only a warning" "$(job no-txns)" 4
 expect "no transactions: every step runs" "$(steps no-txns)" \
-  "STEP00=0 STEP10=4 STEP20=0 STEP25=0 STEP30=0 STEP35=0 STEP40=0 STEP50=0 STEP60=0"
+  "STEP05=0 STEP10=4 STEP20=0 STEP25=0 STEP30=0 STEP35=0 STEP40=0 STEP50=0 STEP60=0 STEP65=0 STEP70=0"
 expect "no transactions: interest is still paid" \
   "$(cut -c27 "$T/no-txns/journal.dat" | sort -u) $(wc -l < "$T/no-txns/journal.dat")" \
   "I $(( 10#$(total no-txns 'INTCALC INTEREST') ))"
@@ -48,7 +54,7 @@ input bad-data
   for i in 1 2 3 4 5; do head -1 "$ROOT/data/transactions.txt" | sed -E "s/^.{12}(.{10})./T2612149990$i\1X/"; done
 } > "$DATA_DIR/transactions.txt"
 expect "12 rejects in 114: the job stops" "$(job bad)" 8
-expect "12 rejects in 114: TXNVALID is the last step" "$(steps bad)" "STEP00=0 STEP10=8"
+expect "12 rejects in 114: TXNVALID is the last step" "$(steps bad)" "STEP05=0 STEP10=8"
 expect "12 rejects in 114: the rejects are listed" "$(wc -l < "$T/bad/txn-reject.txt")" 12
 expect "12 rejects in 114: no account was changed" "$(dump bad)" "$(cat "$ROOT/data/accounts.txt")"
 # The sender delivers a corrected file
@@ -62,7 +68,7 @@ expect "corrected file: same result as a clean run" "$(result bad)" "$(result cl
 full_disk() {
   export BIN_DIR="$T/bin"
   rm -rf "${T:?}/bin"; mkdir "$BIN_DIR"
-  for program in acctload txnvalid txnsort acctupdt intcalc brrpt recon; do
+  for program in acctload dayctl txnvalid txnsort acctupdt intcalc brrpt recon; do
     ln -s "$ROOT/bin/$program" "$BIN_DIR/$program"
   done
   rm "${T:?}/bin/$1"
@@ -92,10 +98,50 @@ unset DATA_DIR
 full_disk intcalc 8
 expect "disk full in INTCALC: RECON stops the job" "$(job interest)" 8
 expect "disk full in INTCALC: INTCALC itself saw no error" "$(steps interest)" \
-  "STEP00=0 STEP10=4 STEP20=0 STEP25=0 STEP30=4 STEP35=0 STEP40=0 STEP50=0 STEP60=8"
+  "STEP05=0 STEP10=4 STEP20=0 STEP25=0 STEP30=4 STEP35=0 STEP40=0 STEP50=0 STEP60=8"
 expect "disk full in INTCALC: RECON names the files that differ" \
   "$(sed -nE 's/^RECON: MISMATCH (.*[^ ]) *$/\1/p' "$T/interest.log")" "JOURNAL INTEREST = INTCALC INTEREST"
 unset BIN_DIR
 expect "disk full in INTCALC: restart at STEP40" "$(job interest --restart STEP40)" 0
 expect "disk full in INTCALC: same result as a clean run" "$(result interest)" "$(result clean)"
+
+# ---- Three days in a row ---------------------------------------------
+# Day 3 is a Wednesday without transactions
+for day in 20261215 20261216; do
+  python3 "$ROOT/scripts/gen_data.py" --date $day --seed "$day" --out "$T/$day" > /dev/null
+done
+: > "$T/20261216/transactions.txt"
+balance() { grep "^$2$3" "$T/$1/dayctl.txt" | tail -1 | cut -c10-; }   # NAME DATE O|C
+expect "three days: day 1" "$(job days)" 4
+dump days > "$T/day1.txt"
+expect "three days: day 1 cannot run again" "$(eod days 20261214)" 8
+expect "three days: day 2 cannot be skipped" "$(DATA_DIR="$T/20261216" eod days 20261216)" 8
+expect "three days: the refused runs changed nothing" "$(result days)" "$(result clean)"
+expect "three days: day 2" "$(DATA_DIR="$T/20261215" eod days 20261215)" 4
+expect "three days: day 2 opens with the closing balance of day 1" "$(balance days 20261215 O)" "$(balance days 20261214 C)"
+day2=$(result days)
+expect "three days: day 2, repeated from STEP30" "$(DATA_DIR="$T/20261215" eod days 20261215 --restart STEP30)" 4
+expect "three days: the repeat gives the same result" "$(result days)" "$day2"
+expect "three days: day 3" "$(DATA_DIR="$T/20261216" eod days 20261216)" 4
+expect "three days: day 1 is archived" "$(cat "$T"/days/archive/20261214/*)" \
+  "$(cd "$T/clean" && cat ctltot.txt eod-report.txt journal.dat txn-reject.txt)"
+expect "three days: no day is missing from the archive" "$(ls "$T/days/archive" | xargs)" "20261214 20261215 20261216"
+# The balance chain in the journals: every movement of an account starts with
+# the balance that the movement before it left behind, also across days
+expect "three days: no gap in any account" "$(cat "$T"/days/archive/*/journal.dat | awk '
+  { id = substr($0, 13, 10); before = substr($0, 41, 16)
+    if (id in after && after[id] != before) print "gap before", $0
+    after[id] = substr($0, 57, 16) }')" ""
+
+# Day 2 on its own, started from the balances that day 1 left behind
+mkdir "$T/from-day1"; cp "$T/day1.txt" "$T/from-day1/accounts.txt"
+DATA_DIR="$T/from-day1" init split 20261214
+expect "day 2 from unloaded balances" "$(DATA_DIR="$T/20261215" eod split 20261215)" 4
+expect "day 2 from unloaded balances: same result" "$(result split)" "$day2"
+
+# Somebody replaces the master between two days
+cp "$T/split/acctmast.dat" "$T/days/acctmast.dat"
+expect "a changed master stops the next day" "$(DATA_DIR="$T/20261216" eod days 20261217)" 8
+expect "a changed master: no step ran" "$(steps days)" "STEP05=8"
+expect "init does not replace a master in use" "$(init days 20261213 || echo refused)" refused
 exit $status

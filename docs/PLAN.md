@@ -10,13 +10,13 @@ This is **project 1 of 2** in a portfolio. Project 2 (`cobol-bank-modernization`
 - Run part of the system on real z/OS (IBM Z Xplore), since GnuCOBOL is not a mainframe.
 - Estimated duration: **5–6 weeks**.
 
-**CV story:** "Built an end-of-day batch system in COBOL: 7 programs, indexed files, packed decimal, restart after failure, automated regression tests in CI, and runnable on z/OS with JCL."
+**CV story:** "Built an end-of-day batch system in COBOL: 8 programs, indexed files, packed decimal, restart after failure, automated regression tests in CI, and runnable on z/OS with JCL."
 
 ## 2. EODBATCH job flow
 
 | Step   | Program | Purpose | Input (DD) | Output (DD) |
 |--------|---------|---------|------------|-------------|
-| STEP00 | ACCTLOAD | Load the text account file into the indexed master (data setup only) | ACCTIN | ACCTMAST |
+| STEP05 | DAYCTL `OPEN` | Open the business day: it must follow the last closed day, with the same balance | DAYCTL, ACCTMAST | DAYCTL |
 | STEP10 | TXNVALID | Validate transactions, split them into valid and reject files | TXNIN, ACCTMAST | TXNVAL, TXNREJ, CTLTOT |
 | STEP20 | TXNSORT | Sort transactions by account, date, time (SORT statement) | TXNVAL | TXNSRT |
 | STEP25 | (backup) | Back up the files STEP30 updates in place, like IDCAMS REPRO | ACCTMAST, TXNREJ, CTLTOT, JOURNAL | `backup/STEP25/` |
@@ -25,14 +25,23 @@ This is **project 1 of 2** in a portfolio. Project 2 (`cobol-bank-modernization`
 | STEP40 | INTCALC | Calculate daily interest for active savings accounts | ACCTMAST | ACCTMAST, JOURNAL, CTLTOT |
 | STEP50 | BRRPT | End-of-day report with branch totals and a bank-wide total | JOURNAL, ACCTMAST | EODRPT |
 | STEP60 | RECON | Reconcile the control totals of all steps | CTLTOT, ACCTMAST, JOURNAL | (return code) |
+| STEP65 | (archive) | Keep the files that the next day overwrites, like generation data groups | EODRPT, JOURNAL, TXNREJ, CTLTOT | `archive/<date>/` |
+| STEP70 | DAYCTL `CLOSE` | Close the business day and record its closing balance | DAYCTL, ACCTMAST | DAYCTL |
 
 Files are bound through `DD_<name>` environment variables in `scripts/run-eod.sh`, similar to DD statements in JCL.
 The business date is passed on the command line (`ACCEPT ... FROM COMMAND-LINE`), similar to `PARM=` in JCL.
+
+**Loading the master** is a separate job, `scripts/init-master.sh OPENING_DATE`, that runs once: ACCTLOAD loads the text
+account file and `DAYCTL INIT` records the opening balance. From then on the master itself carries the balances from
+day to day (section 3.7).
 
 **Restart:** `--restart STEPnn` first undoes what the failed run changed. Restarting at STEP10–STEP30 restores
 the STEP25 backup, and at STEP35–STEP40 the STEP35 backup. STEP50 and STEP60 do not change those files, so
 nothing is restored. When RECON reports a mismatch, restart at the step that caused it, not at STEP60:
 for example STEP40 when interest is missing from the journal.
+
+A restart can go back but cannot skip the step that failed, so a day that RECON could not reconcile cannot be closed.
+Backups carry the business date, and the backup of another day is never restored.
 
 `ACCTDUMP` is a utility outside the job. It unloads the master to text in the ACCTIN layout, for checks and tests.
 
@@ -157,6 +166,23 @@ Known gap: nothing verifies that TXNREJ and EODRPT are complete.
   marked `OVERDRAWN`.
 - When an account continues on the next page, its line is repeated and marked `CONTINUED`. The totals are never split.
 
+### 3.7 Business days
+
+DAYCTL keeps the history of the business days in the file DAYCTL (copybook `DAYREC`). Records are only added, never
+changed: `O` when a day is opened and `C` when it is closed, with the number of accounts and the total balance of the
+master. The last record is the current state.
+
+- Every calendar day is a business day and is processed once, in order. The same day twice would pay interest twice; a
+  skipped day would pay none. A day without transactions runs with an empty file (RC = 4).
+- **OPEN** is refused (RC = 8) when the last day is still open, when the date is not the day after it, or when the
+  master no longer has the closing balance of the last day.
+- **RESTART** is for the last day only, because later days build on its balances. If that day is already closed, it is
+  opened again.
+- **CLOSE** runs after RECON, so a closed day is always a reconciled day.
+- A missing, empty or damaged history is RC = 12. It is never taken for a fresh start.
+- Simplification: there is no calendar of weekends and holidays. A real bank has one, and pays the interest of those days
+  on the next business day.
+
 ## 4. Milestones
 
 Each milestone is one or more small commits, with tests and a recorded debug session in `docs-debug-console/`.
@@ -203,6 +229,13 @@ Directory structure, copybooks, stub programs, `run-eod.sh` with restart, data g
   The failure is a full disk, simulated with a file size limit.
 - **Done when:** the unit tests fail on deliberately broken copies of the programs (`tests/test-unit.sh`), and every
   restart ends with the same files as a run without the failure.
+
+### M6b. Balances carried from day to day: DAYCTL (done)
+- Until M6 every run reloaded the master, so each day started from the same sample balances. The load is now a separate
+  job, and the rules of section 3.7 apply.
+- **Done when:** three days run in a row, each opens with the closing balance of the day before, the balances of every
+  account join up across the archived journals, and a repeated, skipped or out-of-order day is refused
+  (`tests/test-dayctl.sh`, `tests/test-job.sh`).
 
 ### M7. Run on z/OS (week 5)
 - Sign up for IBM Z Xplore (free, with Credly badges).
