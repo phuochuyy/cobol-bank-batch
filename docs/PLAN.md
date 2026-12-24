@@ -132,7 +132,7 @@ TXNVALID creates the file and the later steps append to it. Totals so far:
 | INTCALC | INTEREST | Accounts that received interest, and the total paid |
 
 TXNSORT writes no totals, but it fails if it reads and writes different counts. RECON can also compare ACCTUPDT READ
-with TXNVALID VALID.
+with TXNVALID VALID. BRRPT writes no totals either: the report ends with a trailer line instead (section 3.6).
 
 RECON checks that:
 
@@ -149,14 +149,20 @@ In detail, RECON compares both the record counts and the amounts of:
 5. The balances now on the master = the right side of check 4 + INTEREST
 6. JOURNAL records of type D, W and F = DEPOSITS + WITHDRAWALS + FEES
 7. JOURNAL records of type I = INTCALC INTEREST
+8. TXNREJ records with R001 to R005 = TXNVALID REJECTED (a non-numeric amount counts as 0)
+9. TXNREJ records with R006 or R007 = ACCTUPDT REJECTED
+10. The pages of EODRPT (headings counted) = the page count in its trailer
 
 A total that is missing, unknown, invalid or present twice (a step ran twice on the same files) is also RC = 8, and so
-is an invalid journal record.
+are an invalid journal record, a reject with an unknown reason code, and a report whose last line that is not blank is
+not the trailer.
 
 Checks 6 and 7 were added in M6, after a test with a full disk. GnuCOBOL returns FILE STATUS 00 from CLOSE even when
 the last buffer could not be written, so a step can lose records and still end with RC = 0 (found by stepping
-through INTCALC with gdb). Check 2 finds the same loss in TXNVAL and TXNSRT.
-Known gap: nothing verifies that TXNREJ and EODRPT are complete.
+through INTCALC with gdb). Check 2 finds the same loss in TXNVAL and TXNSRT, checks 8 and 9 in TXNREJ.
+The report has no control totals, so BRRPT ends it with a trailer. A loss on CLOSE always takes the end of a file, so
+a report that does not end with the trailer is incomplete. Check 10 shows that the trailer belongs to this report.
+A full-disk test showed that BRRPT can lose the last page and still end with RC = 0.
 
 ### 3.6 End-of-day report
 
@@ -168,6 +174,8 @@ Known gap: nothing verifies that TXNREJ and EODRPT are complete.
 - A fee that leaves the balance below 0 is marked `OVERDRAWN BY FEE`. An account with a negative closing balance is
   marked `OVERDRAWN`.
 - When an account continues on the next page, its line is repeated and marked `CONTINUED`. The totals are never split.
+- The last line is the trailer, after a blank line: `*** END OF REPORT ***` and the number of pages
+  (`*** END OF REPORT ***     7 PAGES`). RECON uses it to see that the report is complete.
 
 ### 3.7 Business days
 
@@ -264,7 +272,7 @@ Directory structure, copybooks, stub programs, `run-eod.sh` with restart, data g
     the steps, the commands to run it with the end of the job log and a part of the report, the z/OS results, and the
     problems found along the way. The repository is already public.
 - Write a short post (blog or LinkedIn) about what was learned.
-- Tag `v1.0` and make the repo public.
+- ~~Tag `v1.0`~~: dropped by the owner. The repo is already public.
 
 ## 5. Out of scope
 

@@ -6,7 +6,8 @@
       *
       * Every branch starts on a new page and lists its accounts with
       * the closing balance, each followed by the day's movements. It
-      * ends with the branch totals; the last page has the bank totals.
+      * ends with the branch totals; the last page has the bank totals
+      * and a trailer line with the number of pages.
       *
       * Input : ACCTMAST (INDEXED, key ACCT-ID, copybook ACCTREC)
       *         JOURNAL  (LINE SEQUENTIAL, copybook JRNREC)
@@ -188,6 +189,14 @@
            05  TL-COUNT                PIC ZZZ,ZZZ,ZZ9.
            05  FILLER                  PIC X(18).
            05  TL-AMOUNT               PIC ZZZ,ZZZ,ZZZ,ZZZ,ZZ9.99-.
+      * The trailer: the last line of the report. RECON reads the
+      * report again and wants this line at its end, with the number of
+      * pages that it counts.
+       01  END-LINE.
+           05  FILLER                  PIC X(22)
+                                       VALUE "*** END OF REPORT *** ".
+           05  EL-PAGES                PIC ZZZZ9.
+           05  FILLER                  PIC X(6)  VALUE " PAGES".
 
        01  WS-TIME-PARTS.
            05  WS-TIME-HH              PIC X(2).
@@ -333,7 +342,8 @@
            PERFORM 7100-NEW-PAGE
            MOVE "TOTAL BANK" TO TT-TITLE
            MOVE WS-BANK-TOTALS TO WS-PRINT-TOTALS
-           PERFORM 4300-PRINT-TOTALS.
+           PERFORM 4300-PRINT-TOTALS
+           PERFORM 4400-PRINT-END.
 
        4300-PRINT-TOTALS.
       *    1 blank line, the title and 7 totals stay on one page. No
@@ -351,6 +361,17 @@
                MOVE TOTAL-LINE TO WS-PRINT-LINE
                PERFORM 7000-PRINT-LINE
            END-PERFORM.
+
+       4400-PRINT-END.
+      *    A page break comes first, so that the count includes the page
+      *    that the trailer is printed on
+           IF WS-LINE-COUNT + 2 > WS-PAGE-SIZE
+               PERFORM 7100-NEW-PAGE
+           END-IF
+           MOVE WS-PAGE-COUNT TO EL-PAGES
+           MOVE 2 TO WS-LINES-NEEDED WS-ADVANCE
+           MOVE END-LINE TO WS-PRINT-LINE
+           PERFORM 7000-PRINT-LINE.
 
        5000-PRINT-ACCOUNT.
            MOVE SORT-DATA TO ACCT-REC

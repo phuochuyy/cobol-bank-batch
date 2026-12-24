@@ -19,7 +19,7 @@ It runs in two places from the same source:
 | Batch design | 10 job steps, return codes 0/4/8/12/16, the job stops at RC ≥ 8, restart from any step with backups of the updated files |
 | Files | Indexed master (VSAM KSDS on z/OS), sequential files from copybooks, `SORT` with input and output procedures |
 | Money | `COMP-3` amounts, no floating point, banker's rounding written by hand (Enterprise COBOL has no `ROUNDED MODE`) |
-| Controls | Each step writes control totals; RECON checks them against each other, the master and the journal. A day control file stops a day from running twice or out of order |
+| Controls | Each step writes control totals; RECON checks them against each other, the master, the journal and the rejects, and checks the report's trailer line. A day control file stops a day from running twice or out of order |
 | Reporting | Paginated branch report with control breaks, page headings and totals; ASA carriage control on z/OS |
 | z/OS | JCL for allocation, compile (IGYWCL), VSAM definition (IDCAMS), the daily job and restart; submitted and checked with Zowe CLI |
 | Testing | 31 unit test cases with COBOL Check, about 390 checks in program and job tests, golden files, CI on every push |
@@ -50,7 +50,7 @@ flowchart LR
 | STEP30 | ACCTUPDT | Posts them to the master and writes the journal; rejects insufficient funds (R006) and duplicate ids (R007) |
 | STEP40 | INTCALC | Adds a day of interest to every active savings account with a positive balance |
 | STEP50 | BRRPT | Prints the report by branch and account |
-| STEP60 | RECON | Reconciles all control totals |
+| STEP60 | RECON | Reconciles the control totals with each other and with every file that the job wrote |
 | STEP70 | DAYCTL | Closes the day and records the closing balance |
 
 Backups before STEP30 and STEP40 make a restart possible; STEP65 archives the day's files. Details:
@@ -73,6 +73,9 @@ The job log ends like this:
 RECON: OK       MASTER = OPENING + ALL MOVEMENTS + INTEREST
 RECON: OK       JOURNAL POSTED = DEPOSITS + WITHDR + FEES
 RECON: OK       JOURNAL INTEREST = INTCALC INTEREST
+RECON: OK       TXNREJ R001-R005 = TXNVALID REJECTED
+RECON: OK       TXNREJ R006-R007 = ACCTUPDT REJECTED
+RECON: OK       EODRPT PAGES = PAGES IN THE TRAILER
 RECON: closing balance          20 accounts          62,211,993.83
 RECON: all control totals agree
 --- STEP60 RECON RC=0
@@ -137,7 +140,8 @@ the record area, so the control total records that were built across several wri
   has `ROUNDED MODE IS NEAREST-EVEN`, Enterprise COBOL does not, so INTCALC rounds by hand and gives the same result on
   both ([docs/interest-check.md](docs/interest-check.md)).
 - **Lost records with a clean return code.** On a full disk GnuCOBOL returns FILE STATUS 00 from `CLOSE` even when the
-  last buffer was not written. A test with a full disk found it; RECON now compares the journal with the totals.
+  last buffer was not written. Full-disk tests found it in INTCALC and BRRPT. RECON now reads back every file that the
+  job writes: the journal and the rejects against the control totals, and the report against its trailer line.
 - **The record area after `WRITE`** on z/OS, described above.
 
 ## Project structure

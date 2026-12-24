@@ -9,4 +9,5 @@
 | z/OS ([`tests/zos/test-zos.sh`](../tests/zos/test-zos.sh)) | The z/OS copies of the programs are up to date and valid IBM COBOL, give the same results as the normal job when they run under GnuCOBOL on fixed-length files, and match their JCL (DD names, record lengths) |
 
 The full-disk test found a real bug: interest records could be missing from the journal while the job ended normally.
-GnuCOBOL returns FILE STATUS 00 from CLOSE even when the last buffer could not be written. RECON now detects the loss.
+GnuCOBOL returns FILE STATUS 00 from CLOSE even when the last buffer could not be written. RECON now detects the loss,
+and a second full-disk test shows that it also finds a report that lost its last page.

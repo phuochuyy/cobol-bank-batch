@@ -5,7 +5,8 @@
 #
 # Without a mainframe, the z/OS programs run under GnuCOBOL here: a driver
 # passes the PARM the way z/OS does, and every text file becomes a file of
-# fixed-length records without line ends, like a RECFM=FB data set.
+# fixed-length records without line ends, like a RECFM=FB data set. The
+# report becomes a RECFM=FBA data set, with the ASA byte in each record.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 T="$ROOT/work/test-zos"
@@ -46,6 +47,11 @@ for name in acctload dayctl txnsort acctupdt intcalc brrpt recon; do
 done
 build txnvalid "$ROOT/zos/cobol/VALIDTXN.cbl" || built=no
 check "the drivers build without warnings" "[[ $built == yes && ! -s '$T/build.log' ]]"
+# BRRPT, then its report in the form that z/OS writes, which RECON reads
+mv "$T/bin/brrpt" "$T/bin/brrpt-cobol"
+printf '#!/usr/bin/env bash\nrc=0\n"%s" "$@" || rc=$?\n[[ -f $DD_EODRPT ]] && python3 "%s" to-fba "$DD_EODRPT"\nexit $rc\n' \
+  "$T/bin/brrpt-cobol" "$ROOT/tests/zos/asa.py" > "$T/bin/brrpt"
+chmod +x "$T/bin/brrpt"
 
 # Line ends dropped: records of a fixed length, as in a data set
 for f in accounts transactions; do tr -d '\n' < "$ROOT/data/$f.txt" > "$T/data/$f.txt"; done
@@ -77,10 +83,10 @@ for pair in txn-valid.dat:53 txn-sorted.dat:53 txn-reject.txt:97 journal.dat:86 
   check "$file has the same records" \
     "diff <(lines '$T/zos/$file' $lrecl) <(sed 's/ *\$//' '$T/linux/$file') > '$T/$file.diff' 2>&1"
 done
-# The report has carriage control (form feeds) inside the records
+# The report: ASA bytes on z/OS, form feeds and line ends with GnuCOBOL
 report() { sed 's/ *\f/\f/g; s/ *$//' "$1"; }
 check "eod-report.txt is the same report" \
-  "diff <(report '$T/zos/eod-report.txt') <(report '$T/linux/eod-report.txt') > '$T/report.diff'"
+  "diff <(python3 '$ROOT/tests/zos/asa.py' to-text '$T/zos/eod-report.txt' | report /dev/stdin) <(report '$T/linux/eod-report.txt') > '$T/report.diff'"
 # The master is indexed on both sides: compare it through ACCTDUMP
 for side in zos linux; do
   DD_ACCTMAST="$T/$side/acctmast.dat" DD_ACCTOUT="$T/$side.dump" "$ROOT/bin/acctdump" > /dev/null 2>&1

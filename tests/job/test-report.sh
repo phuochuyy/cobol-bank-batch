@@ -79,6 +79,7 @@ expect "restart at STEP50" "$(job --restart STEP50)" 0
 expect "restart at STEP50 gives the same report" "$(cmp "$T/job/eod-report.txt" "$DIR/report" && echo same)" same
 
 # ---- RECON -----------------------------------------------------------
+export DD_TXNREJ="$T/job/txn-reject.txt" DD_EODRPT="$T/job/eod-report.txt"
 # recon SED_EXPRESSION: change the control totals, print the RC and what failed
 recon() {
   export DD_CTLTOT="$DIR/ctltot"
@@ -92,6 +93,8 @@ OPENING="MISMATCH INTCALC READ = OPENING + DEPOSITS - WITHDR - FEES"
 MASTER="MISMATCH MASTER = OPENING + ALL MOVEMENTS + INTEREST"
 JOURNAL="MISMATCH JOURNAL POSTED = DEPOSITS + WITHDR + FEES"
 PAID="MISMATCH JOURNAL INTEREST = INTCALC INTEREST"
+REJ_VALID="MISMATCH TXNREJ R001-R005 = TXNVALID REJECTED"
+REJ_POST="MISMATCH TXNREJ R006-R007 = ACCTUPDT REJECTED"
 expect "recon: totals agree" "$(recon '')" "0 "
 # Each expression adds 1 cent or 1 record to a single total
 cent() { echo "/^$1/s/[0-9]\$/$2/"; }
@@ -99,9 +102,9 @@ last() { grep "^$1" "$T/job/ctltot.txt" | tail -c 2; }
 bump() { recon "$(cent "$1" "$(( ($(last "$1") + 1) % 10 ))")"; }
 expect "recon: TXNVALID READ"      "$(bump 'TXNVALIDREAD')"     "8 $ALL_READ"
 expect "recon: TXNVALID VALID"     "$(bump 'TXNVALIDVALID')"    "8 $ALL_READ|$SORTED"
-expect "recon: TXNVALID REJECTED"  "$(bump 'TXNVALIDREJECTED')" "8 $ALL_READ"
+expect "recon: TXNVALID REJECTED"  "$(bump 'TXNVALIDREJECTED')" "8 $ALL_READ|$REJ_VALID"
 expect "recon: ACCTUPDT READ"      "$(bump 'ACCTUPDTREAD')"     "8 $SORTED|$POSTED"
-expect "recon: ACCTUPDT REJECTED"  "$(bump 'ACCTUPDTREJECTED')" "8 $POSTED"
+expect "recon: ACCTUPDT REJECTED"  "$(bump 'ACCTUPDTREJECTED')" "8 $POSTED|$REJ_POST"
 expect "recon: OPENING-BALANCE"    "$(bump 'ACCTUPDTOPENING')"  "8 $OPENING|$MASTER"
 expect "recon: DEPOSITS"           "$(bump 'ACCTUPDTDEPOSITS')" "8 $POSTED|$OPENING|$MASTER|$JOURNAL"
 expect "recon: WITHDRAWALS"        "$(bump 'ACCTUPDTWITHDR')"   "8 $POSTED|$OPENING|$MASTER|$JOURNAL"
@@ -126,6 +129,33 @@ expect "recon: unknown journal type"        "$(recon '')" "8 invalid journal rec
 DD_JOURNAL="$T/does-not-exist"
 expect "recon: missing journal"             "$(recon '')" "12 "
 DD_JOURNAL="$T/job/journal.dat"
+# The totals are right, but the reject file is not. TXNVALID writes the
+# first rejects, ACCTUPDT adds its own at the end.
+rejects() { sed -E "$1" "$T/job/txn-reject.txt" > "$DIR/rejects"; DD_TXNREJ="$DIR/rejects"; }
+rejects '1d'
+expect "recon: TXNVALID reject lost"  "$(recon '')" "8 $REJ_VALID"
+rejects '$d'
+expect "recon: ACCTUPDT reject lost"  "$(recon '')" "8 $REJ_POST"
+rejects '1s/^(.{53})R00./\1R999/'
+expect "recon: unknown reason code"   "$(recon '')" "8 invalid reject record $(head -c 12 "$T/job/txn-reject.txt")"
+DD_TXNREJ="$T/does-not-exist"
+expect "recon: missing reject file"   "$(recon '')" "12 "
+DD_TXNREJ="$T/job/txn-reject.txt"
+# The report: its trailer must be the last line that is not blank, and its
+# page count must be the number of pages
+NO_TRAILER="invalid report, it does not end with the END OF REPORT trailer"
+printed() { DD_EODRPT="$DIR/printed"; }
+sed '$d' "$T/job/eod-report.txt" > "$DIR/printed"; printed
+expect "recon: report without its trailer" "$(recon '')" "8 $NO_TRAILER"
+head -c 19000 "$T/job/eod-report.txt" > "$DIR/printed"; printed
+expect "recon: report cut off"             "$(recon '')" "8 $NO_TRAILER"
+sed '$s/7 PAGES/8 PAGES/' "$T/job/eod-report.txt" > "$DIR/printed"; printed
+expect "recon: page count in the trailer"  "$(recon '')" "8 MISMATCH EODRPT PAGES = PAGES IN THE TRAILER"
+{ cat "$T/job/eod-report.txt"; echo; echo; } > "$DIR/printed"; printed
+expect "recon: blank lines after the trailer" "$(recon '')" "0 "
+DD_EODRPT="$T/does-not-exist"
+expect "recon: missing report"             "$(recon '')" "12 "
+DD_EODRPT="$T/job/eod-report.txt"
 # The totals are right, but somebody changed the master afterwards
 DD_ACCTMAST="$T/rules/mast"
 expect "recon: different master"   "$(recon '')" "8 $MASTER"

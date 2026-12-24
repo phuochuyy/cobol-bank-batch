@@ -142,12 +142,15 @@
 //SORTWK02 DD UNIT=SYSDA,SPACE=(CYL,(1,1))
 //SYSOUT   DD SYSOUT=*
 //*
-//* Reconcile the control totals, the journal and the master
+//* Reconcile the control totals with the master, the journal, the
+//* rejects and the report
 //STEP60   EXEC PGM=RECON,PARM='&BDATE',COND=(4,LT)
 //STEPLIB  DD DSN=&HLQ..LOAD,DISP=SHR
 //CTLTOT   DD DSN=&HLQ..EOD.CTLTOT,DISP=SHR
 //ACCTMAST DD DSN=&HLQ..ACCTMAST,DISP=SHR
 //JOURNAL  DD DSN=&HLQ..EOD.JOURNAL,DISP=SHR
+//TXNREJ   DD DSN=&HLQ..EOD.TXNREJ,DISP=SHR
+//EODRPT   DD DSN=&HLQ..EOD.EODRPT,DISP=SHR
 //SYSOUT   DD SYSOUT=*
 //*
 //* Keep the files of the day: a new generation (+1) of each GDG

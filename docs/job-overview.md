@@ -17,7 +17,8 @@ every day:  DAYCTL ─► TXNVALID ─► TXNSORT ─► ACCTUPDT ─► INTCALC
 - **ACCTUPDT** posts them to the indexed account master and writes a journal.
 - **INTCALC** accrues daily interest on savings accounts, using packed decimal and banker's rounding.
 - **BRRPT** prints a paginated report with control breaks per branch.
-- **RECON** reconciles the control totals of all steps with each other, the master and the journal.
+- **RECON** reconciles the control totals of all steps with each other, the master, the journal and the reject file,
+  and checks that the report ends with its trailer line.
 
 A page of the report looks like this ([full report](../tests/expected/eod-report.txt)):
 

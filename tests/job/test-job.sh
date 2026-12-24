@@ -105,6 +105,19 @@ unset BIN_DIR
 expect "disk full in INTCALC: restart at STEP40" "$(job interest --restart STEP40)" 0
 expect "disk full in INTCALC: same result as a clean run" "$(result interest)" "$(result clean)"
 
+# BRRPT loses the end of the report in the same way. The report has no
+# control totals: RECON sees that its last line is not the trailer.
+full_disk brrpt 16
+expect "disk full in BRRPT: RECON stops the job" "$(job report)" 8
+expect "disk full in BRRPT: BRRPT itself saw no error" "$(steps report)" \
+  "STEP05=0 STEP10=4 STEP20=0 STEP25=0 STEP30=4 STEP35=0 STEP40=0 STEP50=0 STEP60=8"
+expect "disk full in BRRPT: RECON names the report" \
+  "$(sed -nE 's/^RECON: (invalid report.*[^ ]) *$/\1/p' "$T/report.log")" \
+  "invalid report, it does not end with the END OF REPORT trailer"
+unset BIN_DIR
+expect "disk full in BRRPT: restart at STEP50" "$(job report --restart STEP50)" 0
+expect "disk full in BRRPT: same result as a clean run" "$(result report)" "$(result clean)"
+
 # ---- Three days in a row ---------------------------------------------
 # Day 3 is a Wednesday without transactions
 for day in 20261215 20261216; do

@@ -59,6 +59,10 @@ zowe files download all-members "Z12345.BANK.LISTING" -d /tmp/zos/listing
 
 `dir-to-pds` drops the extensions (`.cbl`, `.cpy`, `.jcl`), so the member names are the program names.
 
+On IBM Z Xplore, the upload of a member larger than about 23 KB failed with `Failed to send an HTTP request` (the
+connection was reset), every time; smaller members went through. RECON (24 KB) was uploaded in two halves and joined
+with IEBGENER: `SYSUT1` names the two halves, one after the other, and `SYSUT2` the member.
+
 INITMAST deletes the master and loads it again from ACCTIN, like `make init`. Run it before a day is run again.
 
 ### Comparing with GnuCOBOL
@@ -88,8 +92,10 @@ feeds and line ends, the z/OS report equals `tests/expected/eod-report.txt` byte
   IBM COBOL, not the IBM compiler, so passing it does not prove that Enterprise COBOL accepts a program. It does reject
   `ROUNDED MODE IS NEAREST-EVEN` and `ACCEPT ... FROM COMMAND-LINE`.
 - The z/OS programs give the same results. They run under GnuCOBOL on fixed-length files without line ends, like
-  RECFM=FB data sets, called by a driver (`tests/zos/zosparm.cbl`) that passes the PARM the way z/OS does. The master,
-  the journal, the reject file, the control totals, the day history and the report must equal those of the normal job.
+  RECFM=FB data sets, called by a driver (`tests/zos/zosparm.cbl`) that passes the PARM the way z/OS does. The report is
+  turned into a RECFM=FBA data set, 121 bytes a record with the ASA byte first (`tests/zos/asa.py`), because RECON
+  reads it in that form on z/OS. The master, the journal, the reject file, the control totals, the day history and the
+  report must equal those of the normal job.
 - The JCL matches the programs: every `ASSIGN` of a program has a DD in each step that runs it, and every LRECL is the
   record length of the copybook.
 
@@ -106,9 +112,9 @@ References are to the *Enterprise COBOL for z/OS 6.4 Language Reference* (SC27-8
 | Indexed files | Berkeley DB files, created by `OPEN OUTPUT` | VSAM KSDS, defined beforehand with IDCAMS `DEFINE CLUSTER`. `OPEN OUTPUT` on a KSDS that has records needs the `REUSE` attribute | INITMAST defines ACCTMAST and TXNIDWK with `REUSE` |
 | Large numbers | 38 digits | 18 digits, or 31 with the compiler option `ARITH(EXTEND)` | `ARITH(EXTEND)` for INTCALC, the only program with more than 18 digits |
 | Character set | ASCII: digits sort before letters | EBCDIC: letters sort before digits | The sort keys are account ids and dates (digits only) and branch codes, whose order is decided by letters in the sample data (DN01, HCM1, HN01, HN02). A branch code like `HN1A` next to `HN10` would sort differently. |
-| Print files | `AFTER ADVANCING` writes form feeds and line ends | Writes an ASA control character in front of each record (compiler option `ADV`) | EODRPT is RECFM=FBA, LRECL=121: 120 bytes of text and one control byte |
+| Print files | `AFTER ADVANCING` writes form feeds and line ends | Writes an ASA control character in front of each record (compiler option `ADV`) | EODRPT is RECFM=FBA, LRECL=121: 120 bytes of text and one control byte. RECON reads it with a record of 121 bytes and searches for the text, so the control byte and the form feeds do not matter |
 | Bad records | FILE STATUS 06 (line too long) and 09 (invalid character) on a line sequential file | Do not occur: every record has the length of the data set | ACCTLOAD still checks them; they cannot happen on z/OS |
-| Full disk | `CLOSE` can lose data with FILE STATUS 00, so RECON checks the journal against the totals | A data set that runs out of space is reported when it happens: an abend (B37, D37 or E37), or FILE STATUS 34 on the WRITE | RECON's check stays. The program ends with RC 12 on the status, and `COND` skips every later step after either |
+| Full disk | `CLOSE` can lose data with FILE STATUS 00, so RECON reads back the journal, the rejects and the report | A data set that runs out of space is reported when it happens: an abend (B37, D37 or E37), or FILE STATUS 34 on the WRITE | RECON's check stays. The program ends with RC 12 on the status, and `COND` skips every later step after either |
 | Messages | `DISPLAY` writes to stdout | `DISPLAY` writes to the SYSOUT DD | Every step has `//SYSOUT DD SYSOUT=*` |
 | Sort | The runtime sorts in memory | The COBOL `SORT` calls DFSORT, which needs work data sets | `SORTWK01`, `SORTWK02` in STEP20 and STEP50 |
 | `TEST-DATE-YYYYMMDD` | Built in | Exists from Enterprise COBOL 6.3, with the PTF for APAR PH31047 | DAYCTL uses it: needs 6.3 with that PTF, or 6.4 |

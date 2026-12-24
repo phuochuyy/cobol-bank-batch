@@ -5,7 +5,8 @@
 
 MASTER is an ACCTDUMP of the master. Every account and journal record must be
 printed once, under the right branch and account, with the right amounts; the
-totals must add up; and the pages must be complete. Amounts are integer cents.
+totals must add up; the pages must be complete; and the last line must be the
+trailer with the number of pages. Amounts are integer cents.
 """
 import re
 import sys
@@ -28,6 +29,11 @@ journal = Path(sys.argv[3]).read_text().splitlines()
 
 assert report.startswith("\f"), "the report must start with a form feed"
 pages = [p.rstrip("\n").split("\n") for p in report[1:].split("\f")]
+# The trailer: a blank line and the page count, at the very end
+trailer = f"*** END OF REPORT *** {len(pages):5d} PAGES"
+assert pages[-1][-2:] == ["", trailer], "the report must end with the trailer"
+assert len(pages[-1]) <= PAGE_SIZE, f"page {len(pages)} has {len(pages[-1])} lines"
+pages[-1] = pages[-1][:-2]
 accounts, moves, totals = {}, defaultdict(list), {}
 for number, page in enumerate(pages, 1):
     assert len(page) <= PAGE_SIZE, f"page {number} has {len(page)} lines"

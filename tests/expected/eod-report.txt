@@ -230,3 +230,5 @@ TOTAL BANK                                        COUNT                         
               NET CHANGE                            112                            3,664,501.14
               CLOSING BALANCE                        20                           62,211,993.83
               OVERDRAWN ACCOUNTS                      0                                    0.00
+
+*** END OF REPORT ***     7 PAGES
