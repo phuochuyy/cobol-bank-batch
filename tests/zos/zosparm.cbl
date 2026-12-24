@@ -3,7 +3,7 @@
       * z/OS passes the PARM of the EXEC statement to the main program:
       * a halfword length, then the text. This driver does the same
       * with the command line, so that the programs in zos/cobol/ can
-      * run under GnuCOBOL. tests/test-zos.sh puts the program name in
+      * run under GnuCOBOL. tests/zos/test-zos.sh puts the program name in
       * place of PROGRAM-NAME.
       *================================================================*
        IDENTIFICATION DIVISION.

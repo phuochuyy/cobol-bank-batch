@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # TXNSORT and ACCTUPDT: sort order, posting rules, totals, RC and restart.
 set -euo pipefail
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 T="$ROOT/work/test-posting"
 mkdir -p "$T"
 status=0
@@ -31,7 +31,7 @@ post() {
 # Compare everything that post wrote with the independent model
 check_model() {
   mkdir -p "$T/$1/model"
-  python3 "$ROOT/tests/post_model.py" "$2" "$3" "$T/$1/model"
+  python3 "$ROOT/tests/models/post_model.py" "$2" "$3" "$T/$1/model"
   same "$1: sorted file"    "$T/$1/srt"  "$T/$1/model/sorted.txt"
   same "$1: master"         "$T/$1/dump" "$T/$1/model/master.txt"
   same "$1: journal"        "$T/$1/jrn"  "$T/$1/model/journal.txt"

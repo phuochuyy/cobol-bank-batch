@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # TXNVALID and VALIDTXN: reject codes, output files, control totals and RC.
 set -euo pipefail
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 T="$ROOT/work/test-txnvalid"
 mkdir -p "$T"
 status=0

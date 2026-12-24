@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # BRRPT: report contents, control breaks and paging. RECON: every check.
 set -euo pipefail
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 T="$ROOT/work/test-report"
 mkdir -p "$T"
 status=0
@@ -11,7 +11,7 @@ expect() {  # NAME ACTUAL WANTED
   else echo "FAIL report: $1: got"; echo "$2"; echo "wanted"; echo "$3"; status=1; fi
 }
 program() { local rc=0; "$ROOT/bin/$1" 20261214 > "$DIR/$1.log" 2>&1 || rc=$?; echo "$rc"; }
-check() { python3 "$ROOT/tests/check_report.py" "$DIR/report" "$DIR/dump" "$DD_JOURNAL" 2>&1 | tail -1 || true; }
+check() { python3 "$ROOT/tests/models/check_report.py" "$DIR/report" "$DIR/dump" "$DD_JOURNAL" 2>&1 | tail -1 || true; }
 
 # report NAME ACCOUNTS JOURNAL: sets DIR, the DD names, and RC from BRRPT. Not
 # for use in $(...), where those variables would be lost.

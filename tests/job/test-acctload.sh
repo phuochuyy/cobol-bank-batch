@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ACCTLOAD: load a file, dump the master with ACCTDUMP, compare the two.
 set -euo pipefail
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 T="$ROOT/work/test-acctload"
 mkdir -p "$T"
 status=0

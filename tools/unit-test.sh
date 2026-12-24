@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Unit test paragraphs of one program with COBOL Check.
 #
-#   scripts/unit-test.sh PROGRAM-ID [--build]      e.g. INTCALC, VALIDTXN
+#   tools/unit-test.sh PROGRAM-ID [--build]      e.g. INTCALC, VALIDTXN
 #
 # COBOL Check copies the program, comments out its file I/O, and puts the test
 # cases of tests/unit/PROGRAM-ID/PROGRAM-ID.cut at the start of the PROCEDURE
@@ -17,7 +17,7 @@ PGM=${1:?usage: $0 PROGRAM-ID [--build]}
 W=work/unit
 SUITE=tests/unit/$PGM/$PGM.cut
 SOURCE=${SOURCE:-$(grep -l "^       PROGRAM-ID\. $PGM\.$" src/*.cbl src/sub/*.cbl)}
-jar=$(scripts/get-cobol-check.sh)
+jar=$(tools/get-cobol-check.sh)
 mkdir -p "$W/src"
 
 # Expand COPY here. COBOL Check 0.2.19 gets it wrong when a program has several

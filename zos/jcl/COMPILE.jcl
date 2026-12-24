@@ -2,7 +2,7 @@
 //             MSGLEVEL=(1,1),NOTIFY=&SYSUID
 //*--------------------------------------------------------------------
 //* COMPILE - compile and link every program into &HLQ..LOAD
-//* The source is the output of scripts/zos-port.py (zos/cobol/),
+//* The source is the output of tools/zos-port.py (zos/cobol/),
 //* uploaded to &HLQ..COBOL, and the copybooks are in &HLQ..COPYLIB.
 //*
 //* IGYWCL is IBM's procedure for compile (step COBOL) and link

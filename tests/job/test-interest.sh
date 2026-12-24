@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # INTCALC: which accounts earn interest, rounding, totals, RC and restart.
 set -euo pipefail
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 T="$ROOT/work/test-interest"
 mkdir -p "$T"
 status=0
@@ -26,7 +26,7 @@ accrue() {
 }
 check_model() {  # NAME ACCOUNTS (in key order)
   mkdir -p "$T/$1/model"
-  python3 "$ROOT/tests/interest_model.py" "$2" 20261214 "$T/$1/model"
+  python3 "$ROOT/tests/models/interest_model.py" "$2" 20261214 "$T/$1/model"
   same "$1: master"         "$T/$1/dump" "$T/$1/model/master.txt"
   same "$1: journal"        "$T/$1/jrn"  "$T/$1/model/journal.txt"
   same "$1: control totals" "$T/$1/ctl"  "$T/$1/model/totals.txt"
@@ -98,7 +98,7 @@ expect "the three accounts calculated by hand" \
 # The STEP35 backup is the master that INTCALC started from
 dump "$T/job/backup/STEP35/acctmast.dat" "$T/before.txt"
 mkdir -p "$T/job-model"
-python3 "$ROOT/tests/interest_model.py" "$T/before.txt" 20261214 "$T/job-model"
+python3 "$ROOT/tests/models/interest_model.py" "$T/before.txt" 20261214 "$T/job-model"
 same "sample: master" "$T/job/dump.txt" "$T/job-model/master.txt"
 grep '^INTEREST' "$T/job/journal.dat" > "$T/job-interest.txt"
 same "sample: journal" "$T/job-interest.txt" "$T/job-model/journal.txt"

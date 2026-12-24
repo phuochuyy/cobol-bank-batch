@@ -34,7 +34,7 @@ make test       # run all tests, including the unit tests
 scripts/run-eod.sh 20261214 --restart STEP30   # restart after a failure
 
 # the next day: new transactions on the balances that the first day left behind
-scripts/gen_data.py --date 20261215 --seed 43 --out work/day2
+tools/gen_data.py --date 20261215 --seed 43 --out work/day2
 DATA_DIR=work/day2 scripts/run-eod.sh 20261215
 
 make init       # back to the sample balances, to run 2026-12-14 again
@@ -53,14 +53,20 @@ See [docs/testing.md](docs/testing.md) for what each level covers.
 ## Project structure
 
 ```
-src/                  one COBOL program per job step, plus the ACCTDUMP utility
-src/sub/              subprograms, such as VALIDTXN with the validation rules
-copybooks/            record layouts shared by all programs
-scripts/              job runner (run-eod.sh), master load job, data generator, z/OS port
-data/                 sample input
-tests/                unit, program, job, regression and z/OS tests
-zos/                  the z/OS version: generated COBOL (zos/cobol/) and JCL (zos/jcl/)
-docs-debug-console/   recorded gdb sessions that follow records through each program
+src/              one COBOL program per job step, plus the ACCTDUMP utility
+src/sub/          subprograms, such as VALIDTXN with the validation rules
+copybooks/        record layouts shared by all programs
+zos/cobol/        the programs for Enterprise COBOL, generated from src/
+zos/jcl/          the JCL of the z/OS version
+scripts/          the jobs: end of day (run-eod.sh) and master load (init-master.sh)
+tools/            data generator, z/OS port, COBOL Check runner, gdb helper
+data/             sample input
+tests/job/        each step and the whole job, with real files
+tests/unit/       COBOL Check suites for single paragraphs
+tests/zos/        checks of the z/OS version that run on Linux
+tests/models/     independent Python models of posting, interest and the report
+tests/expected/   golden files for the regression test
+docs/             plan, job overview, testing, z/OS notes
 ```
 
 ## Documentation

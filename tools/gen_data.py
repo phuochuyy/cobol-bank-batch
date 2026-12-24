@@ -8,7 +8,7 @@ Writes two fixed-width text files whose layouts match the copybooks:
 The transaction file deliberately contains bad records so that every
 reject reason code in docs/PLAN.md is exercised.
 
-    python3 scripts/gen_data.py --date 20261214 --out data [--accounts 20 --txns 100]
+    python3 tools/gen_data.py --date 20261214 --out data [--accounts 20 --txns 100]
 """
 from __future__ import annotations
 

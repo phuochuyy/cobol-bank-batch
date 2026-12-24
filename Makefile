@@ -25,7 +25,7 @@ bin:
 
 # Regenerate deterministic sample input in data/
 data:
-	python3 scripts/gen_data.py --date $(BUSINESS_DATE) --out data
+	python3 tools/gen_data.py --date $(BUSINESS_DATE) --out data
 
 # Start again from the sample balances: throws away the master and its history.
 init: all
@@ -44,16 +44,16 @@ eod: all | work/dayctl.txt
 # Unit tests of single paragraphs with COBOL Check. Needs Java, and the network
 # the first time (the tool is stored in .tools/).
 unit:
-	scripts/unit-test.sh VALIDTXN
-	scripts/unit-test.sh INTCALC
+	tools/unit-test.sh VALIDTXN
+	tools/unit-test.sh INTCALC
 
 test: all
 	tests/run-tests.sh
 
-# The z/OS copies of the programs (see docs/zos-notes.md). tests/test-zos.sh fails
+# The z/OS copies of the programs (see docs/zos-notes.md). tests/zos/test-zos.sh fails
 # when they are out of date.
 zos:
-	scripts/zos-port.py
+	tools/zos-port.py
 
 clean:
 	rm -rf bin work

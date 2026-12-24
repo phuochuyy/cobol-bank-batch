@@ -3,7 +3,7 @@
 # input file, and a disk that fills up. After every failure, a restart must end
 # with exactly the files of a run without the failure.
 set -euo pipefail
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 T="$ROOT/work/test-job"
 rm -rf "${T:?}"
 mkdir -p "$T"
@@ -78,7 +78,7 @@ full_disk() {
 
 # ACCTUPDT fails in the middle of posting. 300 transactions need 27 KB of
 # journal, so that part of it is written to disk while the program runs.
-python3 "$ROOT/scripts/gen_data.py" --date 20261214 --txns 300 --out "$T/many-data" > /dev/null
+python3 "$ROOT/tools/gen_data.py" --date 20261214 --txns 300 --out "$T/many-data" > /dev/null
 export DATA_DIR="$T/many-data"
 expect "300 transactions: clean run" "$(job many)" 4
 full_disk acctupdt 16
@@ -108,7 +108,7 @@ expect "disk full in INTCALC: same result as a clean run" "$(result interest)" "
 # ---- Three days in a row ---------------------------------------------
 # Day 3 is a Wednesday without transactions
 for day in 20261215 20261216; do
-  python3 "$ROOT/scripts/gen_data.py" --date $day --seed "$day" --out "$T/$day" > /dev/null
+  python3 "$ROOT/tools/gen_data.py" --date $day --seed "$day" --out "$T/$day" > /dev/null
 done
 : > "$T/20261216/transactions.txt"
 balance() { grep "^$2$3" "$T/$1/dayctl.txt" | tail -1 | cut -c10-; }   # NAME DATE O|C

@@ -2,7 +2,7 @@
 # run-eod.sh: backup, restart and return codes. Small fake programs stand in
 # for the COBOL steps, so this tests only the job runner.
 set -euo pipefail
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 T="$ROOT/work/test-restart"
 rm -rf "${T:?}"
 mkdir -p "$T/bin"

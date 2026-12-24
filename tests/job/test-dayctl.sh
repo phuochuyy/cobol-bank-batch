@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # DAYCTL: which day may be opened, restarted and closed, and a damaged history.
 set -euo pipefail
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 T="$ROOT/work/test-dayctl"
 rm -rf "${T:?}"
 mkdir -p "$T"

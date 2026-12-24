@@ -7,7 +7,7 @@
 # passes the PARM the way z/OS does, and every text file becomes a file of
 # fixed-length records without line ends, like a RECFM=FB data set.
 set -euo pipefail
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 T="$ROOT/work/test-zos"
 rm -rf "$T"
 mkdir -p "$T/bin" "$T/data" "$T/zos" "$T/linux"
@@ -18,13 +18,13 @@ fail() { echo "FAIL zos: $1"; status=1; }
 check() { if eval "$2"; then pass "$1"; else fail "$1"; fi; }
 
 # ---- The generated programs ------------------------------------------
-check "zos/cobol is up to date with src" "'$ROOT/scripts/zos-port.py' --check > '$T/port.log' 2>&1"
+check "zos/cobol is up to date with src" "'$ROOT/tools/zos-port.py' --check > '$T/port.log' 2>&1"
 for source in "$ROOT"/zos/cobol/*.cbl; do
   name=$(basename "$source" .cbl)
   check "$name is valid IBM COBOL" \
     "cobc -std=ibm-strict -fsyntax-only -I '$ROOT/copybooks' '$source' > '$T/$name.syntax' 2>&1 && [[ ! -s '$T/$name.syntax' ]]"
 done
-# Only the 3 changes that scripts/zos-port.py describes: nothing else differs
+# Only the 3 changes that tools/zos-port.py describes: nothing else differs
 for source in "$ROOT"/src/*.cbl; do
   name=$(basename "$source" .cbl)
   extra=$(diff "$source" "$ROOT/zos/cobol/${name^^}.cbl" | grep '^>' \

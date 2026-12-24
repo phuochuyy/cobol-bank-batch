@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run all tests: the tests/test-*.sh scripts, then a regression test that runs
+# Run all tests: the tests/*/test-*.sh scripts, then a regression test that runs
 # the full job on the sample data and compares its outputs with the golden
 # files in tests/expected/ (added from milestone M5 on, see docs/PLAN.md).
 set -euo pipefail
@@ -10,7 +10,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 EXPECTED_RC=4
 
 status=0
-for script in "$ROOT"/tests/test-*.sh; do
+for script in "$ROOT"/tests/*/test-*.sh; do
   echo "### $(basename "$script")"
   "$script" || status=1
 done

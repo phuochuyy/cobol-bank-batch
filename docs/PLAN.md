@@ -59,7 +59,7 @@ Backups carry the business date, and the backup of another day is never restored
 | R006 | Withdrawal exceeds the balance | ACCTUPDT |
 | R007 | Duplicate transaction ID | ACCTUPDT |
 
-`scripts/gen_data.py` generates at least one bad record for each code.
+`tools/gen_data.py` generates at least one bad record for each code.
 
 A transaction gets one code only. The rules are checked in code order and the first failure is reported.
 
@@ -154,8 +154,8 @@ A total that is missing, unknown, invalid or present twice (a step ran twice on 
 is an invalid journal record.
 
 Checks 6 and 7 were added in M6, after a test with a full disk. GnuCOBOL returns FILE STATUS 00 from CLOSE even when
-the last buffer could not be written, so a step can lose records and still end with RC = 0
-([recorded session](../docs-debug-console/M6-intcalc/console.txt)). Check 2 finds the same loss in TXNVAL and TXNSRT.
+the last buffer could not be written, so a step can lose records and still end with RC = 0 (found by stepping
+through INTCALC with gdb). Check 2 finds the same loss in TXNVAL and TXNSRT.
 Known gap: nothing verifies that TXNREJ and EODRPT are complete.
 
 ### 3.6 End-of-day report
@@ -188,7 +188,7 @@ master. The last record is the current state.
 
 ## 4. Milestones
 
-Each milestone is one or more small commits, with tests and a recorded debug session in `docs-debug-console/`.
+Each milestone is one or more small commits, with tests.
 
 ### M0. Project skeleton (done)
 Directory structure, copybooks, stub programs, `run-eod.sh` with restart, data generator, CI.
@@ -196,7 +196,7 @@ Directory structure, copybooks, stub programs, `run-eod.sh` with restart, data g
 ### M1. Data load: ACCTLOAD (done)
 - Read ACCTIN, convert to ACCTREC (balance to COMP-3), write to the indexed file.
 - Handle duplicate keys and FILE STATUS.
-- **Done when:** a small check program reads the master back and finds exactly 20 accounts with the correct balances (`ACCTDUMP`, run by `tests/test-acctload.sh`).
+- **Done when:** a small check program reads the master back and finds exactly 20 accounts with the correct balances (`ACCTDUMP`, run by `tests/job/test-acctload.sh`).
 
 ### M2. Transaction validation: TXNVALID (done)
 - Apply R001–R005, looking up accounts with a keyed READ.
@@ -208,12 +208,12 @@ Directory structure, copybooks, stub programs, `run-eod.sh` with restart, data g
 - TXNSORT uses the COBOL `SORT` statement (try both USING/GIVING and INPUT/OUTPUT PROCEDURE). Both
   give the same file; the procedure form is used because it can check each FILE STATUS and count records.
 - ACCTUPDT updates the master with READ/REWRITE, writes JOURNAL, and rejects R006 and R007.
-- **Done when:** rerunning with `--restart STEP30` gives the same result as a single run (thanks to the backup; `tests/test-posting.sh`).
+- **Done when:** rerunning with `--restart STEP30` gives the same result as a single run (thanks to the backup; `tests/job/test-posting.sh`).
 
 ### M4. Interest: INTCALC (done)
 - Follow section 3.3 exactly.
 - **Done when:** a hand-calculated table for 3 accounts matches the program's results
-  ([interest-check.md](interest-check.md), checked by `tests/test-interest.sh`).
+  ([interest-check.md](interest-check.md), checked by `tests/job/test-interest.sh`).
 
 ### M5. Report and reconciliation: BRRPT, RECON (done)
 - The report has headings, page numbers, a page break every 55 lines, branch totals and a bank-wide total. Numbers use thousands separators (edited pictures).
@@ -223,14 +223,14 @@ Directory structure, copybooks, stub programs, `run-eod.sh` with restart, data g
 ### M6. Testing (done)
 - Golden-file regression tests (`tests/run-tests.sh`) run in CI.
 - Unit tests for the important logic (interest calculation, transaction validation) with **COBOL Check** from the Open
-  Mainframe Project: `tests/unit/`, run by `scripts/unit-test.sh`.
+  Mainframe Project: `tests/unit/`, run by `tools/unit-test.sh`.
   - COBOL Check is archived since May 2026, and 0.2.19 is the last version. It is still the best-known free unit test
     tool for COBOL, and it is pinned by commit and checksum, so it cannot change. If it stops working, the `.cut` files
     are close enough to COBOL to turn into a test driver program.
   - Code under test must be in a paragraph without `GOBACK`, hence `2000-CHECK-RULES` in VALIDTXN.
-- Whole-job tests (`tests/test-job.sh`): empty input file, high reject rate (RC = 8), restart after a mid-job failure.
+- Whole-job tests (`tests/job/test-job.sh`): empty input file, high reject rate (RC = 8), restart after a mid-job failure.
   The failure is a full disk, simulated with a file size limit.
-- **Done when:** the unit tests fail on deliberately broken copies of the programs (`tests/test-unit.sh`), and every
+- **Done when:** the unit tests fail on deliberately broken copies of the programs (`tests/unit/test-unit.sh`), and every
   restart ends with the same files as a run without the failure.
 
 ### M6b. Balances carried from day to day: DAYCTL (done)
@@ -238,17 +238,17 @@ Directory structure, copybooks, stub programs, `run-eod.sh` with restart, data g
   job, and the rules of section 3.7 apply.
 - **Done when:** three days run in a row, each opens with the closing balance of the day before, the balances of every
   account join up across the archived journals, and a repeated, skipped or out-of-order day is refused
-  (`tests/test-dayctl.sh`, `tests/test-job.sh`).
+  (`tests/job/test-dayctl.sh`, `tests/job/test-job.sh`).
 
 ### M7. Run on z/OS (week 5)
 - Sign up for IBM Z Xplore (free, with Credly badges).
 - Port at least TXNVALID and ACCTUPDT to z/OS, create the VSAM KSDS with IDCAMS, and write real JCL for the job.
 - Save the JCL in `zos/` and record the differences between GnuCOBOL and Enterprise COBOL in `docs/zos-notes.md`.
 - Decided while preparing (done without a mainframe):
-  - All programs are ported, not only two. `src/` stays the only source: `scripts/zos-port.py` writes the z/OS copies to
+  - All programs are ported, not only two. `src/` stays the only source: `tools/zos-port.py` writes the z/OS copies to
     `zos/cobol/` (fixed-length data sets instead of line sequential files, the PARM instead of the command line).
   - The JCL is in `zos/jcl/`: ALLOC, COMPILE, INITMAST, EODBATCH, RESTORE and UNLOAD. GDGs keep the files of each day.
-  - `tests/test-zos.sh` checks that `zos/cobol/` is up to date and is valid IBM COBOL (`cobc -std=ibm-strict`), runs the
+  - `tests/zos/test-zos.sh` checks that `zos/cobol/` is up to date and is valid IBM COBOL (`cobc -std=ibm-strict`), runs the
     z/OS copies under GnuCOBOL on fixed-length files and compares every output with the normal job, and checks the JCL
     against the programs and copybooks.
 - **Done when:** EODBATCH ends with RC 4 on z/OS, and the downloaded master, journal, rejects and control totals equal
