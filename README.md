@@ -13,7 +13,8 @@ It runs in two places from the same source:
   The results on z/OS equal the Linux results byte for byte.
 
 After each day, a separate job loads the files of the day into **Oracle** with SQL\*Loader and reconciles them there
-in SQL, the step that migration projects take after the code.
+in SQL, the step that migration projects take after the code. A COBOL program with **embedded SQL** then posts the same
+day directly in Oracle, and the two results are compared row by row.
 
 ## What it shows
 
@@ -26,7 +27,8 @@ in SQL, the step that migration projects take after the code.
 | Reporting | Paginated branch report with control breaks, page headings and totals; ASA carriage control on z/OS |
 | z/OS | JCL for allocation, compile (IGYWCL), VSAM definition (IDCAMS), the daily job and restart; submitted and checked with Zowe CLI |
 | Database | Oracle schema from the copybooks with a mapping document, SQL\*Loader control files by position, a PL/SQL load and a SQL reconciliation in one transaction (window functions for the balance chain) |
-| Testing | 31 unit test cases with COBOL Check, about 430 checks in program, job and database tests, golden files, CI on every push with an Oracle container |
+| Embedded SQL | Pro\*COBOL with GnuCOBOL: cursor, `SELECT ... FOR UPDATE`, commit intervals, checkpoint and restart. Killed halfway and started again, SQLPOST gives the same rows as ACCTUPDT |
+| Testing | 31 unit test cases with COBOL Check, about 490 checks in program, job and database tests, golden files, CI on every push with an Oracle container |
 
 ## The job
 
@@ -45,6 +47,7 @@ flowchart LR
     jrn --> s50
     s50 --> report[/report/]
     s70 ==> load["load-db.sh<br/>SQL*Loader"] --> ora[("Oracle<br/>SQL recon")]
+    s20 ==> sqlpost["SQLPOST<br/>post in Oracle"] --> cmp{"compare<br/>with ACCTUPDT"}
 ```
 
 | Step | Program | What it does |
@@ -163,6 +166,25 @@ rolled back, and the standby has the same rows ([docs/oracle-run.md](docs/oracle
 (`COMP-3` to `NUMBER(15,2)`, dates, blanks and `NULL`, 88 levels to check constraints) is in
 [docs/db-mapping.md](docs/db-mapping.md).
 
+### Posting in the database
+
+SQLPOST does the work of ACCTUPDT with embedded SQL, on the same sorted transactions. `scripts/parallel-run.sh` runs it
+next to the batch, like the parallel run of a migration, and compares every account, journal row and reject. It
+commits every 10 transactions and updates a checkpoint row in the same transaction. This run was killed with `kill -9`
+in the middle of a unit of work and started again:
+
+```
+SQLPOST: restart after record          50
+SQLPOST: transactions read             102
+SQLPOST: posted                        100
+SQLPOST: rejected                        2
+SQLPOST: commits in this run             6
+...
+COMPARE: SQLPOST and ACCTUPDT agree on 20261214
+```
+
+How it is built and restarted, and what is different on DB2: [docs/embedded-sql.md](docs/embedded-sql.md).
+
 ## Problems found along the way
 
 - **Banker's rounding.** Rounding every half up makes the bank pay slightly too much over many accounts. GnuCOBOL
@@ -172,23 +194,27 @@ rolled back, and the standby has the same rows ([docs/oracle-run.md](docs/oracle
   last buffer was not written. Full-disk tests found it in INTCALC and BRRPT. RECON now reads back every file that the
   job writes: the journal and the rejects against the control totals, and the report against its trailer line.
 - **The record area after `WRITE`** on z/OS, described above.
+- **Trailing spaces in embedded SQL.** By default Pro\*COBOL sends a `PIC X` field with its trailing spaces, and Oracle
+  does not find `'A1   '` in a `VARCHAR2` column that holds `'A1'`: a duplicate key was not a duplicate. The programs
+  are precompiled with `picx=varchar2`.
 
 ## Project structure
 
 ```
 src/              one COBOL program per job step, plus the ACCTDUMP utility
 src/sub/          subprograms, such as VALIDTXN with the validation rules
+src/sql/          programs with embedded SQL (Pro*COBOL): ACCTSQL, SQLPOST
 copybooks/        record layouts shared by all programs
 zos/cobol/        the programs for Enterprise COBOL, generated from src/
 zos/jcl/          the JCL of the z/OS version
-scripts/          the jobs: end of day (run-eod.sh) and master load (init-master.sh)
-db/               Oracle schema, SQL*Loader control files, load and reconciliation SQL
+scripts/          the jobs: end of day, master load, database load, parallel run
+db/               Oracle schema, SQL*Loader control files, load, reconciliation and comparison SQL
 tools/            data generator, z/OS port, COBOL Check and Instant Client download, gdb helper
 data/             sample input
 tests/job/        each step and the whole job, with real files
 tests/unit/       COBOL Check suites for single paragraphs
 tests/zos/        checks of the z/OS version that run on Linux
-tests/db/         the Oracle load and reconciliation, with damaged feeds
+tests/db/         the Oracle load with damaged feeds, and SQLPOST killed and restarted
 tests/models/     independent Python models of posting, interest and the report
 tests/expected/   golden files for the regression test
 docs/             plan, job overview, testing, z/OS notes, database mapping
@@ -202,6 +228,7 @@ docs/             plan, job overview, testing, z/OS notes, database mapping
 - [docs/testing.md](docs/testing.md): the test levels
 - [docs/zos-notes.md](docs/zos-notes.md): running on z/OS, and how GnuCOBOL and Enterprise COBOL differ
 - [docs/db-mapping.md](docs/db-mapping.md): every field of the files mapped to an Oracle column, and the conversion rules
+- [docs/embedded-sql.md](docs/embedded-sql.md): the programs with embedded SQL, checkpoint and restart, Oracle and DB2
 - [docs/oracle-run.md](docs/oracle-run.md): the run on Oracle 19c RAC with Data Guard and TDE
 - [cobol-bank-modernization](https://github.com/phuochuyy/cobol-bank-modernization): the companion project that parses
   the copybooks, wraps the logic in a REST API, rewrites interest calculation in Java and runs the batch on Kubernetes

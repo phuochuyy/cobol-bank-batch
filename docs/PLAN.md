@@ -351,13 +351,45 @@ tests run without the real system, and one recorded run on the real system prove
 
   Found on the way: the redo of `SET KEY` stops the standby's redo apply until it has the keystore copy (23 s), and
   with a `DB_DOMAIN` the service needs its full name in an easy connect string.
-- **Embedded SQL, if time allows:** a COBOL program ACCTSQL that reads `ACCOUNT` with a cursor (`EXEC SQL DECLARE
-  CURSOR`, `FETCH`, `SQLCODE` after every statement) and writes the layout of ACCTDUMP; its output must equal ACCTDUMP
-  of the master. Oracle's own precompiler, Pro\*COBOL, does not support GnuCOBOL; GixSQL does, through the Oracle
-  client libraries. Not needed for the goal of M9.
 - **Done when:** in the container and on the lab, the sample day loads and reconciles in SQL with RC 0; in the
   container, three days in a row do too, and every damaged case ends with RC 8 without changing the tables; CI runs
   the database tests.
+
+### M10. Post the day in the database: embedded SQL (container done, lab run open)
+Goal: COBOL that works on the database itself, as most batch programs on DB2 or Oracle do. M9 only copies the result of
+the batch. Here a second posting program runs in parallel with the old one on the same input, and the results are
+compared: the *parallel run* of a migration project. The job EODBATCH and its programs do not change.
+
+- **ACCTSQL** (`src/sql/acctsql.pco`): unloads the table `ACCOUNT` with a cursor. The file equals that of ACCTDUMP.
+- **SQLPOST** (`src/sql/sqlpost.pco`): the posting of ACCTUPDT (section 3.2) on tables. It reads the same `TXNSRT`.
+  - It commits after every N transactions (10 by default). The checkpoint row (records done, their amount, the last id,
+    the row counts) is updated in the same transaction as the postings, so after a failure both are there or neither
+    is. Run again, SQLPOST reads past the committed records and goes on.
+  - All output is in tables. A file could not be rolled back with the unit of work.
+  - A duplicate id (R007) is found by the primary key of `PAR_TXNID`, which also survives a restart.
+  - The checkpoint row is locked in every unit, so two runs cannot post the same day. The account row is locked from
+    the read to the commit. A lock is waited for 30 seconds.
+  - Return codes: 0; 4 rejects; 8 the day is already posted, has no opening balances, or the input is not the file of
+    the first run; 12 SQL error, lost connection or lock timeout (rolled back to the last commit, run it again).
+- **DBCONN** (`src/sql/sub/dbconn.pco`): connects for both. User, service and password come from a file that only this
+  user can read, never from the PARM.
+- **The parallel run** (`scripts/parallel-run.sh DATE [--commit N] [--reset]`, `make parallel`): the backups that
+  EODBATCH takes around STEP30 give both ends. The master of STEP25 is the opening balance of SQLPOST, the files of
+  STEP35 are what ACCTUPDT made of it. `db/compare.sql` compares every account, journal row and reject in both
+  directions (`MINUS`) and the control totals of ACCTUPDT. A difference is RC 8.
+- **Tables** (`db/parallel.sql`): `PAR_ACCOUNT` (one day, loaded again for the next), `PAR_JOURNAL`, `PAR_REJECT`,
+  `PAR_TXNID`, `PAR_CHECKPOINT`. They are apart from the tables of M9.
+- **Precompiler:** Pro\*COBOL 19.33 from Oracle Instant Client. Oracle supports it only with Micro Focus COBOL, but it
+  works with GnuCOBOL. `make sql` is a separate target: the batch builds and runs without Oracle. Details, and the
+  differences from DB2: `docs/embedded-sql.md`.
+- **Tests** (`tests/db/test-sql.sh`): commit intervals of 1, 7, 10 and 1000 give the same rows; three days in a row.
+  Another session locks an account in the middle of the file, SQLPOST is killed with `kill -9` while it waits there, and the
+  restart gives the same rows as a run without the kill. Also a lock timeout, two runs at the same time, a changed
+  input file, a wrong password, and a changed balance and a missing row that the comparison must find.
+- **On the lab (open):** the parallel run on the 19c RAC, with the instance that serves it aborted halfway. The service
+  moves to the other instance, and the restart must end without a difference.
+- **Done when:** the parallel run ends without a difference in the container, also after a kill; CI runs the tests; and
+  the lab run is recorded in `docs/oracle-run.md`.
 
 ## 5. Out of scope
 
