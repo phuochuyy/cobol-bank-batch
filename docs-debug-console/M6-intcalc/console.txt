@@ -5,29 +5,29 @@
 
 # First suspect: a WRITE that failed without being noticed. Stop right after the check of each WRITE.
 +cob-break src/intcalc.cbl PERFORM 2300-UPDATE-ACCOUNT
-++break intcalc.cbl:114
-Breakpoint 1: file src/intcalc.cbl, line 114.
+++break intcalc.cbl:123
+Breakpoint 1: file src/intcalc.cbl, line 123.
 +run 20261214
 INTCALC: business date 20261214
 
-Breakpoint 1, INTCALC_ (entry=...) at src/intcalc.cbl:114
-114	                   PERFORM 2300-UPDATE-ACCOUNT
+Breakpoint 1, INTCALC_ (entry=...) at src/intcalc.cbl:123
+123	                   PERFORM 2300-UPDATE-ACCOUNT
 +cob-show ACCT-ID WS-INTEREST WS-JOURNAL-STATUS
     ACCT-ID              [1000000001]
     WS-INTEREST          [+00000000095.89]
     WS-JOURNAL-STATUS    [00]
 +continue
 
-Breakpoint 1, INTCALC_ (entry=...) at src/intcalc.cbl:114
-114	                   PERFORM 2300-UPDATE-ACCOUNT
+Breakpoint 1, INTCALC_ (entry=...) at src/intcalc.cbl:123
+123	                   PERFORM 2300-UPDATE-ACCOUNT
 +cob-show ACCT-ID WS-INTEREST WS-JOURNAL-STATUS
     ACCT-ID              [1000000002]
     WS-INTEREST          [+00000000000.02]
     WS-JOURNAL-STATUS    [00]
 +continue
 
-Breakpoint 1, INTCALC_ (entry=...) at src/intcalc.cbl:114
-114	                   PERFORM 2300-UPDATE-ACCOUNT
+Breakpoint 1, INTCALC_ (entry=...) at src/intcalc.cbl:123
+123	                   PERFORM 2300-UPDATE-ACCOUNT
 +cob-show ACCT-ID WS-INTEREST WS-JOURNAL-STATUS
     ACCT-ID              [1000000003]
     WS-INTEREST          [+00000000000.02]
@@ -37,14 +37,14 @@ Breakpoint 1, INTCALC_ (entry=...) at src/intcalc.cbl:114
 
 # Then the data must go out when the file is closed. Stop there, and at the next write() to the operating system.
 +cob-break src/intcalc.cbl CLOSE JOURNAL-FILE
-++break intcalc.cbl:205
-Breakpoint 2: file src/intcalc.cbl, line 205.
+++break intcalc.cbl:236
+Breakpoint 2: file src/intcalc.cbl, line 236.
 +continue
 INTCALC: READ                      5
 INTCALC: INTEREST                  3
 
-Breakpoint 2, INTCALC_ (entry=...) at src/intcalc.cbl:205
-205	           CLOSE JOURNAL-FILE
+Breakpoint 2, INTCALC_ (entry=...) at src/intcalc.cbl:236
+236	           CLOSE JOURNAL-FILE
 +catch syscall write
 Catchpoint 3 (syscall 'write' [1])
 +continue
@@ -65,12 +65,12 @@ $2 = -28
 
 # Does COBOL hear about it? Stop after the status of the CLOSE has been checked.
 +cob-break src/intcalc.cbl MOVE "CLOSE CTLTOT" TO
-++break intcalc.cbl:207
-Breakpoint 4: file src/intcalc.cbl, line 207.
+++break intcalc.cbl:238
+Breakpoint 4: file src/intcalc.cbl, line 238.
 +continue
 
-Breakpoint 4, INTCALC_ (entry=...) at src/intcalc.cbl:207
-207	           MOVE "CLOSE CTLTOT" TO WS-ABORT-ACTION
+Breakpoint 4, INTCALC_ (entry=...) at src/intcalc.cbl:238
+238	           MOVE "CLOSE CTLTOT" TO WS-ABORT-ACTION
 +cob-show WS-JOURNAL-STATUS WS-INTEREST-COUNT
     WS-JOURNAL-STATUS    [00]
     WS-INTEREST-COUNT    [000000003]

@@ -79,7 +79,10 @@ A transaction gets one code only. The rules are checked in code order and the fi
 
 - Applies only to savings accounts (`S`) that are active (`A`) and have a positive balance.
 - Daily interest = balance × annual rate (%) / 100 / 365.
-- Round to 2 decimal places with **banker's rounding** (`ROUNDED MODE IS NEAREST-EVEN`). This rule must be explicit because project 2 compares results byte for byte.
+- Round to 2 decimal places with **banker's rounding** (round half to even). This rule must be explicit because project 2 compares results byte for byte.
+  INTCALC rounds by hand (`2110-ROUND-HALF-EVEN`) instead of with `ROUNDED MODE IS NEAREST-EVEN`: Enterprise COBOL for z/OS
+  has no rounding modes, and its `ROUNDED` always rounds a half up. The two forms gave the same results on 400,000 test
+  accounts, 100,000 of them exact halves (see `docs/zos-notes.md`).
 - The result is rounded once, at the end. If it rounds to 0.00, the account is left alone and nothing is recorded.
 - Interest is calculated on the balance after the day's transactions are posted.
 - Each payment writes one JOURNAL record: type `I`, `JRN-TXN-ID` = `INTEREST`, time 000000. `ACCT-LAST-TXN-DATE` does not
@@ -241,6 +244,19 @@ Directory structure, copybooks, stub programs, `run-eod.sh` with restart, data g
 - Sign up for IBM Z Xplore (free, with Credly badges).
 - Port at least TXNVALID and ACCTUPDT to z/OS, create the VSAM KSDS with IDCAMS, and write real JCL for the job.
 - Save the JCL in `zos/` and record the differences between GnuCOBOL and Enterprise COBOL in `docs/zos-notes.md`.
+- Decided while preparing (done without a mainframe):
+  - All programs are ported, not only two. `src/` stays the only source: `scripts/zos-port.py` writes the z/OS copies to
+    `zos/cobol/` (fixed-length data sets instead of line sequential files, the PARM instead of the command line).
+  - The JCL is in `zos/jcl/`: ALLOC, COMPILE, INITMAST, EODBATCH, RESTORE and UNLOAD. GDGs keep the files of each day.
+  - `tests/test-zos.sh` checks that `zos/cobol/` is up to date and is valid IBM COBOL (`cobc -std=ibm-strict`), runs the
+    z/OS copies under GnuCOBOL on fixed-length files and compares every output with the normal job, and checks the JCL
+    against the programs and copybooks.
+- **Done when:** EODBATCH ends with RC 4 on z/OS, and the downloaded master, journal, rejects and control totals equal
+  those of the GnuCOBOL run.
+- Done on IBM Z Xplore (Enterprise COBOL 6.5): EODBATCH ends with RC 4, and the master, journal, rejects, control totals
+  and report equal those of the GnuCOBOL run. The first run found three problems, now fixed (`docs/zos-notes.md`):
+  libraries allocated without `DSORG=PO`, compiler listings over the site's SYSOUT limit (now in `&HLQ..LISTING`), and
+  control total records built in the record area across several `WRITE`s, which Enterprise COBOL does not keep.
 
 ### M8. Final polish for the CV (week 6)
 - README: job flow diagram, sample report, how to run in 3 commands.

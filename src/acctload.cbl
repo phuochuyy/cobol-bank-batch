@@ -147,7 +147,9 @@
            EVALUATE TRUE
                WHEN ACCTMAST-OK
                    ADD 1 TO WS-LOADED-COUNT
-                   ADD ACCT-BALANCE TO WS-TOTAL-BALANCE
+      *            The input record, not ACCT-REC: after a WRITE the
+      *            record area no longer holds the record
+                   ADD ACCTIN-BALANCE TO WS-TOTAL-BALANCE
                WHEN ACCTMAST-DUPLICATE
       *            The first record for a key wins
                    MOVE "duplicate account id" TO WS-ERROR-TEXT

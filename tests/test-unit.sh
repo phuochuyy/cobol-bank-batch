@@ -28,7 +28,7 @@ broken() {
   fi
 }
 broken "ordinary rounding" INTCALC src/intcalc.cbl \
-  's/ROUNDED MODE IS NEAREST-EVEN/ROUNDED/' 'FAIL: .*Exactly 0.025'
+  's/WS-REMAINDER > 182.5/WS-REMAINDER >= 182.5/' 'FAIL: .*Exactly 0.025'
 broken "interest for frozen accounts" INTCALC src/intcalc.cbl \
   's/ACCT-SAVINGS AND ACCT-ACTIVE/ACCT-SAVINGS/' 'FAIL: .*VERIFY'
 broken "a rule in the wrong order" VALIDTXN src/sub/validtxn.cbl \

@@ -10,7 +10,7 @@
            05  VALID-ACCT-FOUND        PIC X(1).
                88  VALID-ACCT-EXISTS             VALUE "Y".
                88  VALID-ACCT-MISSING            VALUE "N".
-      *    Same values as ACCT-STATUS; ignored when the account is missing
+      *    Same values as ACCT-STATUS; ignored for a missing account
            05  VALID-ACCT-STATUS       PIC X(1).
                88  VALID-ACCT-ACTIVE             VALUE "A".
       *    Output: spaces = valid, otherwise the first rule that failed

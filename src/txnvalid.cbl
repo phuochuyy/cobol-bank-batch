@@ -185,7 +185,6 @@
            ADD WS-TXN-AMOUNT TO WS-REJECT-AMOUNT.
 
        3000-WRITE-TOTALS.
-           MOVE "TXNVALID" TO CTL-PROGRAM
            MOVE "READ" TO CTL-TOTAL-NAME
            MOVE WS-READ-COUNT TO CTL-COUNT
            MOVE WS-READ-AMOUNT TO CTL-AMOUNT
@@ -200,11 +199,15 @@
            PERFORM 3100-WRITE-CTLTOT.
 
        3100-WRITE-CTLTOT.
+      *    After a WRITE the record area no longer holds the record (on
+      *    z/OS it points to the next one in the buffer): fill every
+      *    field and display the total before each WRITE
+           MOVE "TXNVALID" TO CTL-PROGRAM
+           MOVE CTL-COUNT TO WS-EDIT-COUNT
+           DISPLAY "TXNVALID: " CTL-TOTAL-NAME WS-EDIT-COUNT
            MOVE "WRITE CTLTOT" TO WS-ABORT-ACTION
            WRITE CTL-REC
-           PERFORM 8300-CHECK-CTLTOT
-           MOVE CTL-COUNT TO WS-EDIT-COUNT
-           DISPLAY "TXNVALID: " CTL-TOTAL-NAME WS-EDIT-COUNT.
+           PERFORM 8300-CHECK-CTLTOT.
 
        8000-READ-TXNIN.
            READ TXNIN-FILE

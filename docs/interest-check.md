@@ -26,7 +26,7 @@ interest              = 316.6031...  ->  316.60
 The two modes only differ when the third decimal is an exact half. At 3.65% the daily interest is balance / 10000,
 which makes such cases easy to build:
 
-| Balance | Exact interest | Banker's rounding (INTCALC) | Round half up (plain `ROUNDED`) |
+| Balance | Exact interest | Banker's rounding (INTCALC) | Round half up (`ROUNDED`) |
 |--------:|---------------:|----------------------------:|--------------------------------:|
 | 50.00  | 0.0050 | 0.00 | 0.01 |
 | 150.00 | 0.0150 | 0.02 | 0.02 |
@@ -35,3 +35,22 @@ which makes such cases easy to build:
 
 Half up always pushes a half away from zero, so the bank would pay slightly too much over many accounts. Banker's
 rounding goes to the even neighbour, up as often as down.
+
+GnuCOBOL can do this with `ROUNDED MODE IS NEAREST-EVEN`, but Enterprise COBOL for z/OS cannot: its `ROUNDED` always
+rounds a half up. So INTCALC rounds by hand, in the same way on both compilers:
+
+```
+DIVIDE balance x rate BY 36500 GIVING interest REMAINDER rest
+```
+
+`interest` keeps 2 decimals and drops the rest; `rest` is what is left of the product, from 0 up to 36500 x 0.01 = 365
+(one cent). Half a cent is a rest of 182.5:
+
+| Rest | Interest |
+|------|----------|
+| less than 182.5 | as it is (round down) |
+| more than 182.5 | + 0.01 (round up) |
+| exactly 182.5 | + 0.01 only if the cent is odd, so that it becomes even |
+
+For the balance of 250.00 at 3.65%: 250.00 x 3.65 = 912.5, the quotient is 0.02 and the rest 912.5 - 0.02 x 36500 =
+182.5, exactly half a cent. 2 cents is even, so the interest stays 0.02.

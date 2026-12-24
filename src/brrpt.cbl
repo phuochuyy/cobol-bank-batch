@@ -126,7 +126,7 @@
        01  WS-TYPE-NAME                PIC X(12).
        01  WS-SIGNED-AMOUNT            PIC S9(13)V99 COMP-3.
 
-      *---------------- Print lines (120 columns) ----------------------*
+      *---------------- Print lines (120 columns) ---------------------*
        01  WS-PRINT-LINE               PIC X(120).
 
        01  HEADING-1.
@@ -228,7 +228,7 @@
            OPEN OUTPUT EODRPT-FILE
            PERFORM 8300-CHECK-EODRPT.
 
-      *---------------- SORT input -------------------------------------*
+      *---------------- SORT input ------------------------------------*
        2000-LOAD-SORT.
            PERFORM 2100-READ-ACCTMAST
            PERFORM UNTIL ACCTMAST-EOF
@@ -263,7 +263,7 @@
                PERFORM 8200-CHECK-JOURNAL
            END-IF.
 
-      *---------------- SORT output: the report ------------------------*
+      *---------------- SORT output: the report -----------------------*
        3000-PRINT-REPORT.
            PERFORM 3100-RETURN-SORT
            PERFORM UNTIL SORT-EOF
@@ -433,7 +433,7 @@
            MOVE MOVEMENT-LINE TO WS-PRINT-LINE
            PERFORM 7000-PRINT-LINE.
 
-      *---------------- Printing and page control ----------------------*
+      *---------------- Printing and page control ---------------------*
        7000-PRINT-LINE.
            IF WS-LINE-COUNT + WS-LINES-NEEDED > WS-PAGE-SIZE
                PERFORM 7100-NEW-PAGE

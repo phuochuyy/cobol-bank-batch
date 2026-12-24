@@ -66,6 +66,15 @@
            05  WS-INTEREST             PIC S9(11)V99 COMP-3.
            05  WS-NEW-BALANCE          PIC S9(13)V99 COMP-3.
 
+      * For the rounding. The product has 22 digits: on z/OS this needs
+      * the compiler option ARITH(EXTEND), which allows up to 31.
+       01  WS-ROUNDING.
+           05  WS-PRODUCT              PIC S9(16)V9(6) COMP-3.
+           05  WS-REMAINDER            PIC S9(3)V9(6)  COMP-3.
+           05  WS-CENTS                PIC S9(13)      COMP-3.
+           05  WS-HALF-CENTS           PIC S9(13)      COMP-3.
+           05  WS-ODD-CENT             PIC 9(1).
+
        01  WS-TOTALS.
            05  WS-READ-COUNT           PIC 9(9)      COMP-3 VALUE 0.
            05  WS-READ-AMOUNT          PIC S9(15)V99 COMP-3 VALUE 0.
@@ -117,16 +126,38 @@
            PERFORM 8000-READ-ACCTMAST.
 
        2100-CALCULATE-INTEREST.
-      *    One COMPUTE, rounded once at the end: rounding an
-      *    intermediate result as well could change the last cent.
-      *    The divisor 36500 is 100 (percent) * 365 (days).
-           COMPUTE WS-INTEREST ROUNDED MODE IS NEAREST-EVEN
-               = ACCT-BALANCE * ACCT-INT-RATE / 36500
+      *    COMPUTE ... ROUNDED MODE IS NEAREST-EVEN would do all this
+      *    in one statement, but Enterprise COBOL for z/OS has no
+      *    rounding modes: its ROUNDED always rounds a half up. So the
+      *    rounding is done by hand, the same way on both compilers.
+      *    The product is exact: it has the 2 + 4 decimals of its
+      *    factors.
+           COMPUTE WS-PRODUCT = ACCT-BALANCE * ACCT-INT-RATE
+      *    The divisor 36500 is 100 (percent) * 365 (days). DIVIDE cuts
+      *    the quotient after the cent and keeps the rest in REMAINDER:
+      *    product - interest * 36500, from 0 up to 365 (one cent).
+           DIVIDE WS-PRODUCT BY 36500
+               GIVING WS-INTEREST REMAINDER WS-REMAINDER
                ON SIZE ERROR PERFORM 9800-ABORT-OVERFLOW
-           END-COMPUTE
+               NOT ON SIZE ERROR PERFORM 2110-ROUND-HALF-EVEN
+           END-DIVIDE
            ADD WS-INTEREST ACCT-BALANCE GIVING WS-NEW-BALANCE
                ON SIZE ERROR PERFORM 9800-ABORT-OVERFLOW
            END-ADD.
+
+       2110-ROUND-HALF-EVEN.
+      *    The rest is more than half a cent (182.5 = 365 / 2): round
+      *    up.
+      *    Exactly half a cent: round up only to reach an even cent.
+           COMPUTE WS-CENTS = WS-INTEREST * 100
+           DIVIDE WS-CENTS BY 2
+               GIVING WS-HALF-CENTS REMAINDER WS-ODD-CENT
+           IF WS-REMAINDER > 182.5
+              OR (WS-REMAINDER = 182.5 AND WS-ODD-CENT = 1)
+               ADD 0.01 TO WS-INTEREST
+                   ON SIZE ERROR PERFORM 9800-ABORT-OVERFLOW
+               END-ADD
+           END-IF.
 
        2200-WRITE-JOURNAL.
       *    Interest has no transaction of its own, hence the fixed id
@@ -154,7 +185,6 @@
            ADD WS-INTEREST TO WS-INTEREST-AMOUNT.
 
        3000-WRITE-TOTALS.
-           MOVE "INTCALC" TO CTL-PROGRAM
            MOVE "READ" TO CTL-TOTAL-NAME
            MOVE WS-READ-COUNT TO CTL-COUNT
            MOVE WS-READ-AMOUNT TO CTL-AMOUNT
@@ -165,11 +195,15 @@
            PERFORM 3100-WRITE-CTLTOT.
 
        3100-WRITE-CTLTOT.
+      *    After a WRITE the record area no longer holds the record (on
+      *    z/OS it points to the next one in the buffer): fill every
+      *    field and display the total before each WRITE
+           MOVE "INTCALC" TO CTL-PROGRAM
+           MOVE CTL-COUNT TO WS-EDIT-COUNT
+           DISPLAY "INTCALC: " CTL-TOTAL-NAME WS-EDIT-COUNT
            MOVE "WRITE CTLTOT" TO WS-ABORT-ACTION
            WRITE CTL-REC
-           PERFORM 8300-CHECK-CTLTOT
-           MOVE CTL-COUNT TO WS-EDIT-COUNT
-           DISPLAY "INTCALC: " CTL-TOTAL-NAME WS-EDIT-COUNT.
+           PERFORM 8300-CHECK-CTLTOT.
 
        8000-READ-ACCTMAST.
            READ ACCTMAST-FILE NEXT RECORD

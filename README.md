@@ -2,7 +2,8 @@
 
 End-of-day batch processing for a small bank, written in COBOL in mainframe style and built with GnuCOBOL.
 
-Status: work in progress. All job steps are implemented and tested; a port to z/OS is next (see [docs/PLAN.md](docs/PLAN.md)).
+Status: work in progress. All job steps are implemented and tested. The z/OS version (Enterprise COBOL and JCL, in `zos/`)
+runs on IBM Z Xplore and gives the same results as GnuCOBOL (see [docs/zos-notes.md](docs/zos-notes.md)).
 
 ## Features
 
@@ -12,6 +13,7 @@ Status: work in progress. All job steps are implemented and tested; a port to z/
 - Daily interest on savings accounts with packed decimal and banker's rounding
 - Paginated branch report with control breaks
 - A shell job runner in the role of JCL, with return-code checks and restart from any step
+- A z/OS version: the same programs for Enterprise COBOL, with JCL, VSAM files and generation data groups
 
 ## Tech stack
 
@@ -36,6 +38,7 @@ scripts/gen_data.py --date 20261215 --seed 43 --out work/day2
 DATA_DIR=work/day2 scripts/run-eod.sh 20261215
 
 make init       # back to the sample balances, to run 2026-12-14 again
+make zos        # write the z/OS copies of the programs to zos/cobol/
 ```
 
 ## Running tests
@@ -53,9 +56,10 @@ See [docs/testing.md](docs/testing.md) for what each level covers.
 src/                  one COBOL program per job step, plus the ACCTDUMP utility
 src/sub/              subprograms, such as VALIDTXN with the validation rules
 copybooks/            record layouts shared by all programs
-scripts/              job runner (run-eod.sh), master load job, data generator
+scripts/              job runner (run-eod.sh), master load job, data generator, z/OS port
 data/                 sample input
-tests/                unit, program, job and regression tests
+tests/                unit, program, job, regression and z/OS tests
+zos/                  the z/OS version: generated COBOL (zos/cobol/) and JCL (zos/jcl/)
 docs-debug-console/   recorded gdb sessions that follow records through each program
 ```
 
@@ -65,4 +69,5 @@ docs-debug-console/   recorded gdb sessions that follow records through each pro
 - [docs/PLAN.md](docs/PLAN.md): business rules, reason codes, return codes and milestones
 - [docs/interest-check.md](docs/interest-check.md): interest calculated by hand, and why banker's rounding matters
 - [docs/testing.md](docs/testing.md): the test levels
+- [docs/zos-notes.md](docs/zos-notes.md): running on z/OS, and how GnuCOBOL and Enterprise COBOL differ
 - [cobol-bank-modernization](https://github.com/phuochuyy/cobol-bank-modernization): the companion project that parses the copybooks, wraps the logic in a REST API, rewrites interest calculation in Java and runs the batch on Kubernetes

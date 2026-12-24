@@ -8,7 +8,7 @@ BUSINESS_DATE ?= 20261214
 # The balances in data/accounts.txt are those at the close of this day
 OPENING_DATE  ?= 20261213
 
-.PHONY: all clean data init eod test unit
+.PHONY: all clean data init eod test unit zos
 all: $(BIN)
 
 # $< is the main program; any other .cbl prerequisite is a subprogram that is
@@ -49,6 +49,11 @@ unit:
 
 test: all
 	tests/run-tests.sh
+
+# The z/OS copies of the programs (see docs/zos-notes.md). tests/test-zos.sh fails
+# when they are out of date.
+zos:
+	scripts/zos-port.py
 
 clean:
 	rm -rf bin work
