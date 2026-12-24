@@ -12,6 +12,9 @@ It runs in two places from the same source:
 - on **z/OS with IBM Enterprise COBOL 6.5** (IBM Z Xplore), with real JCL, VSAM, DFSORT and generation data groups.
   The results on z/OS equal the Linux results byte for byte.
 
+After each day, a separate job loads the files of the day into **Oracle** with SQL\*Loader and reconciles them there
+in SQL, the step that migration projects take after the code.
+
 ## What it shows
 
 | Area | In this project |
@@ -22,7 +25,8 @@ It runs in two places from the same source:
 | Controls | Each step writes control totals; RECON checks them against each other, the master, the journal and the rejects, and checks the report's trailer line. A day control file stops a day from running twice or out of order |
 | Reporting | Paginated branch report with control breaks, page headings and totals; ASA carriage control on z/OS |
 | z/OS | JCL for allocation, compile (IGYWCL), VSAM definition (IDCAMS), the daily job and restart; submitted and checked with Zowe CLI |
-| Testing | 31 unit test cases with COBOL Check, about 390 checks in program and job tests, golden files, CI on every push |
+| Database | Oracle schema from the copybooks with a mapping document, SQL\*Loader control files by position, a PL/SQL load and a SQL reconciliation in one transaction (window functions for the balance chain) |
+| Testing | 31 unit test cases with COBOL Check, about 430 checks in program, job and database tests, golden files, CI on every push with an Oracle container |
 
 ## The job
 
@@ -40,6 +44,7 @@ flowchart LR
     s40 --> jrn
     jrn --> s50
     s50 --> report[/report/]
+    s70 ==> load["load-db.sh<br/>SQL*Loader"] --> ora[("Oracle<br/>SQL recon")]
 ```
 
 | Step | Program | What it does |
@@ -118,6 +123,7 @@ More commands:
 make test                                      # all tests (needs Java and curl for COBOL Check)
 scripts/run-eod.sh 20261214 --restart STEP30   # restart at a step after a failure
 make init                                      # back to the sample balances, to run 2026-12-14 again
+make db-test                                   # the Oracle tests in a throwaway container (needs Docker)
 
 # the next day, on the balances that the first day left behind
 tools/gen_data.py --date 20261215 --seed 43 --out work/day2
@@ -133,6 +139,27 @@ master, journal, rejects, control totals and report equal those of the GnuCOBOL 
 The first run on z/OS found a bug that GnuCOBOL hides. After a `WRITE`, Enterprise COBOL no longer keeps the record in
 the record area, so the control total records that were built across several writes lost their program name. More in
 [docs/zos-notes.md](docs/zos-notes.md).
+
+## In Oracle
+
+`scripts/load-db.sh 20261214` unloads the master with ACCTDUMP, and SQL\*Loader cuts the five files by the positions
+of the copybooks into staging tables (`db/*.ctl`). A PL/SQL step then replaces the rows of the business day, and 25
+reconciliation checks in SQL run in the same transaction (`db/recon.sql`). The checks are those of RECON again, plus
+the ones that need several days: the opening balance against the close of the day before, and the balance chain of
+every account across days with `LAG`. The day is committed only when every check is OK, so a damaged feed or a day
+out of balance leaves the tables as they were.
+
+```
+DBLOAD: journal.dat loaded                     112
+...
+DBRECON: OK       OPENING + D - W - F + I = BALANCE AT THE CLOSE
+DBRECON: OK       JOURNAL ROWS THAT BREAK THE BALANCE CHAIN
+DBRECON: all checks OK for 20261214
+```
+
+The tests and CI use Oracle Database Free in a container. The SQL uses only what Oracle 19c has, and the mapping of
+every field (`COMP-3` to `NUMBER(15,2)`, dates, blanks and `NULL`, 88 levels to check constraints) is in
+[docs/db-mapping.md](docs/db-mapping.md).
 
 ## Problems found along the way
 
@@ -153,14 +180,16 @@ copybooks/        record layouts shared by all programs
 zos/cobol/        the programs for Enterprise COBOL, generated from src/
 zos/jcl/          the JCL of the z/OS version
 scripts/          the jobs: end of day (run-eod.sh) and master load (init-master.sh)
-tools/            data generator, z/OS port, COBOL Check runner, gdb helper
+db/               Oracle schema, SQL*Loader control files, load and reconciliation SQL
+tools/            data generator, z/OS port, COBOL Check and Instant Client download, gdb helper
 data/             sample input
 tests/job/        each step and the whole job, with real files
 tests/unit/       COBOL Check suites for single paragraphs
 tests/zos/        checks of the z/OS version that run on Linux
+tests/db/         the Oracle load and reconciliation, with damaged feeds
 tests/models/     independent Python models of posting, interest and the report
 tests/expected/   golden files for the regression test
-docs/             plan, job overview, testing, z/OS notes
+docs/             plan, job overview, testing, z/OS notes, database mapping
 ```
 
 ## Documentation
@@ -170,5 +199,6 @@ docs/             plan, job overview, testing, z/OS notes
 - [docs/interest-check.md](docs/interest-check.md): interest calculated by hand, and why banker's rounding matters
 - [docs/testing.md](docs/testing.md): the test levels
 - [docs/zos-notes.md](docs/zos-notes.md): running on z/OS, and how GnuCOBOL and Enterprise COBOL differ
+- [docs/db-mapping.md](docs/db-mapping.md): every field of the files mapped to an Oracle column, and the conversion rules
 - [cobol-bank-modernization](https://github.com/phuochuyy/cobol-bank-modernization): the companion project that parses
   the copybooks, wraps the logic in a REST API, rewrites interest calculation in Java and runs the batch on Kubernetes
