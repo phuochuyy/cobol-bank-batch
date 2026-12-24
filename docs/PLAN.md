@@ -260,6 +260,9 @@ Directory structure, copybooks, stub programs, `run-eod.sh` with restart, data g
 
 ### M8. Final polish for the CV (week 6)
 - README: job flow diagram, sample report, how to run in 3 commands.
+  - Done: the README opens with what the project shows (a table by area), a Mermaid diagram of the job with a table of
+    the steps, the commands to run it with the end of the job log and a part of the report, the z/OS results, and the
+    problems found along the way. The repository is already public.
 - Write a short post (blog or LinkedIn) about what was learned.
 - Tag `v1.0` and make the repo public.
 

@@ -1,54 +1,144 @@
 # cobol-bank-batch
 
-End-of-day batch processing for a small bank, written in COBOL in mainframe style and built with GnuCOBOL.
+[![ci](https://github.com/phuochuyy/cobol-bank-batch/actions/workflows/ci.yml/badge.svg)](https://github.com/phuochuyy/cobol-bank-batch/actions/workflows/ci.yml)
 
-Status: work in progress. All job steps are implemented and tested. The z/OS version (Enterprise COBOL and JCL, in `zos/`)
-runs on IBM Z Xplore and gives the same results as GnuCOBOL (see [docs/zos-notes.md](docs/zos-notes.md)).
+The end-of-day batch of a small bank, written in COBOL the way it is done on a mainframe: one program per job step,
+fixed-length records described by copybooks, an indexed account master, packed decimal money, return codes, control
+totals and restart.
 
-## Features
+It runs in two places from the same source:
 
-- An `EODBATCH` job that runs once per business day: open the day, validate, sort, post, accrue interest, report, reconcile, close the day
-- Indexed account master that carries balances from day to day
-- Transaction validation with reason codes and a reject file
-- Daily interest on savings accounts with packed decimal and banker's rounding
-- Paginated branch report with control breaks
-- A shell job runner in the role of JCL, with return-code checks and restart from any step
-- A z/OS version: the same programs for Enterprise COBOL, with JCL, VSAM files and generation data groups
+- on Linux with **GnuCOBOL 3.2**, where a shell script plays the role of JCL;
+- on **z/OS with IBM Enterprise COBOL 6.5** (IBM Z Xplore), with real JCL, VSAM, DFSORT and generation data groups.
+  The results on z/OS equal the Linux results byte for byte.
 
-## Tech stack
+## What it shows
 
-COBOL (GnuCOBOL 3.2), Bash, Python 3 (data generator and test models), COBOL Check.
+| Area | In this project |
+|------|-----------------|
+| Batch design | 10 job steps, return codes 0/4/8/12/16, the job stops at RC ≥ 8, restart from any step with backups of the updated files |
+| Files | Indexed master (VSAM KSDS on z/OS), sequential files from copybooks, `SORT` with input and output procedures |
+| Money | `COMP-3` amounts, no floating point, banker's rounding written by hand (Enterprise COBOL has no `ROUNDED MODE`) |
+| Controls | Each step writes control totals; RECON checks them against each other, the master and the journal. A day control file stops a day from running twice or out of order |
+| Reporting | Paginated branch report with control breaks, page headings and totals; ASA carriage control on z/OS |
+| z/OS | JCL for allocation, compile (IGYWCL), VSAM definition (IDCAMS), the daily job and restart; submitted and checked with Zowe CLI |
+| Testing | 31 unit test cases with COBOL Check, about 390 checks in program and job tests, golden files, CI on every push |
 
-## Getting started
+## The job
 
-Requires GnuCOBOL 3.2 (`sudo apt install gnucobol3`) and Python 3 for the data generator. The tests also need
-Java and curl (`sudo apt install default-jre-headless curl`).
+```mermaid
+flowchart LR
+    s05["DAYCTL<br/>open day"] --> s10["TXNVALID<br/>validate"] --> s20["TXNSORT<br/>sort"] --> s30["ACCTUPDT<br/>post"]
+    s30 --> s40["INTCALC<br/>interest"] --> s50["BRRPT<br/>report"] --> s60["RECON<br/>reconcile"] --> s70["DAYCTL<br/>close day"]
+
+    txn[/transactions/] --> s10
+    s10 -.-> rej[/rejects/]
+    s30 -.-> rej
+    master[(account<br/>master)] <--> s30
+    master <--> s40
+    s30 --> jrn[/journal/]
+    s40 --> jrn
+    jrn --> s50
+    s50 --> report[/report/]
+```
+
+| Step | Program | What it does |
+|------|---------|--------------|
+| STEP05 | DAYCTL | Opens the business day: it must follow the last closed day, and the master must hold that day's closing balance |
+| STEP10 | TXNVALID | Validates the transactions (reason codes R001–R005) and writes the rejects |
+| STEP20 | TXNSORT | Sorts the valid transactions by account, date and time |
+| STEP30 | ACCTUPDT | Posts them to the master and writes the journal; rejects insufficient funds (R006) and duplicate ids (R007) |
+| STEP40 | INTCALC | Adds a day of interest to every active savings account with a positive balance |
+| STEP50 | BRRPT | Prints the report by branch and account |
+| STEP60 | RECON | Reconciles all control totals |
+| STEP70 | DAYCTL | Closes the day and records the closing balance |
+
+Backups before STEP30 and STEP40 make a restart possible; STEP65 archives the day's files. Details:
+[docs/job-overview.md](docs/job-overview.md).
+
+## Run it
+
+On Debian or Ubuntu:
 
 ```sh
-make            # compile all programs into bin/
-make data       # regenerate sample input in data/ (deterministic)
-make eod        # load the sample accounts and run the end-of-day job for 2026-12-14; output goes to work/
-make unit       # run the unit tests (downloads COBOL Check the first time)
-make test       # run all tests, including the unit tests
+sudo apt install gnucobol3 python3
+make          # compile the programs into bin/
+make eod      # load 20 sample accounts and run the day 2026-12-14; output goes to work/
+```
 
-scripts/run-eod.sh 20261214 --restart STEP30   # restart after a failure
+The job log ends like this:
 
-# the next day: new transactions on the balances that the first day left behind
+```
+--- STEP50 BRRPT RC=0
+RECON: OK       MASTER = OPENING + ALL MOVEMENTS + INTEREST
+RECON: OK       JOURNAL POSTED = DEPOSITS + WITHDR + FEES
+RECON: OK       JOURNAL INTEREST = INTCALC INTEREST
+RECON: closing balance          20 accounts          62,211,993.83
+RECON: all control totals agree
+--- STEP60 RECON RC=0
+--- STEP65 ARCHIVE RC=0
+DAYCTL: CLOSE    business date 20261214
+DAYCTL: closing balance          20 accounts          62,211,993.83
+--- STEP70 DAYCTL RC=0
+=== EODBATCH ended, max RC=4
+```
+
+RC 4 is expected: the sample data contains bad transactions on purpose, and rejecting them is a warning.
+
+A part of the report (`work/eod-report.txt`, [full report](tests/expected/eod-report.txt)):
+
+```
+BRRPT                                           BANK END-OF-DAY REPORT                                        PAGE     1
+BRANCH DN01                                     BUSINESS DATE 2026-12-14
+
+ACCOUNT     NAME / TRANSACTION              TYPE            STATUS/AMOUNT               BALANCE    NOTE
+------------------------------------------------------------------------------------------------------------------------
+
+1000000014  HO HOANG TRANG                  SAVINGS             ACTIVE             2,952,289.14
+              T26121400075  05:19:06        DEPOSIT             38,440.85          2,932,053.14
+              T26121400089  09:16:14        WITHDRAWAL          90,914.46-         2,841,138.68
+              T26121400046  19:20:42        DEPOSIT            110,806.74          2,951,945.42
+                                            INTEREST               343.72          2,952,289.14
+...
+TOTAL BRANCH DN01                                 COUNT                                  AMOUNT
+              DEPOSITS                               14                            1,475,299.80
+              WITHDRAWALS                             3                              314,577.49-
+              FEES                                    2                               22,000.00-
+              INTEREST                                4                                1,729.01
+              NET CHANGE                             23                            1,140,451.32
+              CLOSING BALANCE                         4                           13,143,029.52
+```
+
+More commands:
+
+```sh
+make test                                      # all tests (needs Java and curl for COBOL Check)
+scripts/run-eod.sh 20261214 --restart STEP30   # restart at a step after a failure
+make init                                      # back to the sample balances, to run 2026-12-14 again
+
+# the next day, on the balances that the first day left behind
 tools/gen_data.py --date 20261215 --seed 43 --out work/day2
 DATA_DIR=work/day2 scripts/run-eod.sh 20261215
-
-make init       # back to the sample balances, to run 2026-12-14 again
-make zos        # write the z/OS copies of the programs to zos/cobol/
 ```
 
-## Running tests
+## On z/OS
 
-```sh
-make unit       # unit tests with COBOL Check
-make test       # all tests: unit, program, job and regression
-```
+`zos/` holds the z/OS version: the programs for Enterprise COBOL, generated from `src/` by `tools/zos-port.py`, and
+six JCL jobs (ALLOC, COMPILE, INITMAST, EODBATCH, RESTORE, UNLOAD). On IBM Z Xplore, EODBATCH ends with RC 4, and the
+master, journal, rejects, control totals and report equal those of the GnuCOBOL run.
 
-See [docs/testing.md](docs/testing.md) for what each level covers.
+The first run on z/OS found a bug that GnuCOBOL hides. After a `WRITE`, Enterprise COBOL no longer keeps the record in
+the record area, so the control total records that were built across several writes lost their program name. More in
+[docs/zos-notes.md](docs/zos-notes.md).
+
+## Problems found along the way
+
+- **Banker's rounding.** Rounding every half up makes the bank pay slightly too much over many accounts. GnuCOBOL
+  has `ROUNDED MODE IS NEAREST-EVEN`, Enterprise COBOL does not, so INTCALC rounds by hand and gives the same result on
+  both ([docs/interest-check.md](docs/interest-check.md)).
+- **Lost records with a clean return code.** On a full disk GnuCOBOL returns FILE STATUS 00 from `CLOSE` even when the
+  last buffer was not written. A test with a full disk found it; RECON now compares the journal with the totals.
+- **The record area after `WRITE`** on z/OS, described above.
 
 ## Project structure
 
@@ -71,9 +161,10 @@ docs/             plan, job overview, testing, z/OS notes
 
 ## Documentation
 
-- [docs/job-overview.md](docs/job-overview.md): the job steps, data flow and a sample report page
+- [docs/job-overview.md](docs/job-overview.md): the job steps and data flow
 - [docs/PLAN.md](docs/PLAN.md): business rules, reason codes, return codes and milestones
 - [docs/interest-check.md](docs/interest-check.md): interest calculated by hand, and why banker's rounding matters
 - [docs/testing.md](docs/testing.md): the test levels
 - [docs/zos-notes.md](docs/zos-notes.md): running on z/OS, and how GnuCOBOL and Enterprise COBOL differ
-- [cobol-bank-modernization](https://github.com/phuochuyy/cobol-bank-modernization): the companion project that parses the copybooks, wraps the logic in a REST API, rewrites interest calculation in Java and runs the batch on Kubernetes
+- [cobol-bank-modernization](https://github.com/phuochuyy/cobol-bank-modernization): the companion project that parses
+  the copybooks, wraps the logic in a REST API, rewrites interest calculation in Java and runs the batch on Kubernetes
