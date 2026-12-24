@@ -8,7 +8,7 @@ BUSINESS_DATE ?= 20261214
 # The balances in data/accounts.txt are those at the close of this day
 OPENING_DATE  ?= 20261213
 
-.PHONY: all clean data init eod test unit zos
+.PHONY: all clean data init eod test unit zos db db-test
 all: $(BIN)
 
 # $< is the main program; any other .cbl prerequisite is a subprogram that is
@@ -49,6 +49,19 @@ unit:
 
 test: all
 	tests/run-tests.sh
+
+# Load the business day into Oracle and reconcile it there (docs/PLAN.md M9). The
+# connection comes from DB_USER, DB_SERVICE and DB_PASSWORD_FILE; DB_RUN runs the
+# Oracle client somewhere else (see scripts/load-db.sh).
+db: all
+	scripts/load-db.sh $(BUSINESS_DATE)
+
+# The database tests in a throwaway Oracle Free container (downloads the image the
+# first time). make test runs them too, but only when the image is already there.
+DB_IMAGE ?= gvenzl/oracle-free:23-slim-faststart
+db-test: all
+	docker image inspect $(DB_IMAGE) > /dev/null 2>&1 || docker pull $(DB_IMAGE)
+	DB_IMAGE=$(DB_IMAGE) tests/db/test-db.sh
 
 # The z/OS copies of the programs (see docs/zos-notes.md). tests/zos/test-zos.sh fails
 # when they are out of date.

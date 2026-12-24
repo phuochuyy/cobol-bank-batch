@@ -13,5 +13,5 @@ work/
 .DS_Store
 *.swp
 
-# Downloaded tools (COBOL Check)
+# Downloaded tools (COBOL Check, Oracle Instant Client)
 .tools/

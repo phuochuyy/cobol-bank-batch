@@ -28,3 +28,50 @@ jobs:
         run: make eod
       - name: Regression tests
         run: make test
+
+  # M9: the database load and its SQL reconciliation, against Oracle Database Free.
+  # The job container cannot reach Docker, so the client tools come from Oracle
+  # Instant Client and the database runs as a service container named "oracle".
+  database:
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    services:
+      oracle:
+        image: gvenzl/oracle-free:23-slim-faststart
+        env:
+          ORACLE_RANDOM_PASSWORD: "yes"
+          APP_USER: BANK
+          # A throwaway database that lives as long as this job: not a secret
+          APP_USER_PASSWORD: CiOnlyTestPassword1
+        options: >-
+          --health-cmd healthcheck.sh
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - name: Install toolchain
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends gnucobol3 make python3 git ca-certificates curl unzip libaio1t64
+          # Instant Client 19 looks for libaio.so.1, trixie names it libaio.so.1t64
+          ln -sf /usr/lib/x86_64-linux-gnu/libaio.so.1t64 /usr/lib/x86_64-linux-gnu/libaio.so.1
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: .tools/instantclient_19_33
+          key: instantclient-${{ hashFiles('tools/get-instant-client.sh') }}
+      - name: Build
+        run: make
+      - name: Oracle Instant Client
+        run: |
+          dir=$(tools/get-instant-client.sh)
+          echo "$dir" >> "$GITHUB_PATH"
+          echo "LD_LIBRARY_PATH=$dir" >> "$GITHUB_ENV"
+      - name: Database tests
+        env:
+          DB_SERVICE: oracle:1521/FREEPDB1
+          DB_USER: BANK
+          DB_PASSWORD_FILE: ${{ runner.temp }}/db-password
+        run: |
+          printf '%s' CiOnlyTestPassword1 > "$DB_PASSWORD_FILE"
+          tests/db/test-db.sh
