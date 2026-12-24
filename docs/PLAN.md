@@ -274,6 +274,82 @@ Directory structure, copybooks, stub programs, `run-eod.sh` with restart, data g
 - Write a short post (blog or LinkedIn) about what was learned.
 - ~~Tag `v1.0`~~: dropped by the owner. The repo is already public.
 
+### M9. Move the data to a relational database: Oracle (week 7)
+Goal: the step that most migration projects take after the code, from files to an RDBMS. The batch keeps its files;
+after each day, a separate job loads them into Oracle and reconciles them there with SQL. As in M7, the automated
+tests run without the real system, and one recorded run on the real system proves the result.
+
+- **Two Oracle targets, one SQL dialect:**
+  - Tests and CI: Oracle Database Free in a container (`gvenzl/oracle-free`, a community image made for CI).
+  - The real run: a new PDB `BANK` on an Oracle 19c two-node RAC database with Data Guard (the owner's DBA lab).
+  - Oracle Free is version 23ai (it reports itself as 26ai): the scripts use only what 19c has (no `BOOLEAN`
+    columns, no `IF EXISTS`), so that the same files run on both. The client in CI is Instant Client 19.33.
+- **Schema** (`db/schema.sql`), one table per file, built from the copybooks:
+
+  | Table | From | Key |
+  |-------|------|-----|
+  | `ACCOUNT` | ACCTREC (master, unloaded by ACCTDUMP); the state after the last loaded day | `ACCT_ID` |
+  | `BUSINESS_DAY` | DAYREC | `DAY_DATE`, `DAY_STATUS` |
+  | `JOURNAL` | JRNREC | `JRN_DATE`, `TXN_ID`, `ACCT_ID` (the id INTEREST repeats for every account, every day); foreign key to `ACCOUNT`; `LINE_NO` keeps the order of the file |
+  | `TXN_REJECT` | REJREC | business date and line number in the file |
+  | `CONTROL_TOTAL` | CTLREC | business date, `PROGRAM`, `TOTAL_NAME` |
+
+- **Type mapping**, written down in `docs/db-mapping.md` (the mapping document of a migration):
+  - A number keeps its digits: `PIC S9(13)V99 COMP-3` and display amounts → `NUMBER(15,2)`, `S9(15)V99` totals →
+    `NUMBER(17,2)`, the rate `S9(3)V9(4)` → `NUMBER(7,4)`. Never `BINARY_DOUBLE` or `FLOAT`. The document also names
+    the SQL Server and PostgreSQL types (`DECIMAL`, `NUMERIC`).
+  - `PIC 9(8)` dates → `DATE`, `PIC 9(6)` times kept as `CHAR(6)` (Oracle has no time-only type). A date that
+    cannot be a date (in a reject) → `NULL`.
+  - `ACCT-LAST-TXN-DATE` is not in the unload of ACCTDUMP (the ACCTIN layout), and the master is an indexed file
+    that SQL\*Loader cannot read, so `ACCOUNT` has no such column: the journal has the dates. The copybooks stay as
+    they are (contract with project 2).
+  - `PIC X(n)` → `VARCHAR2(n)` without the trailing spaces. Oracle stores an empty string as `NULL`: a field of
+    spaces becomes `NULL`, so a column that may be blank must allow it. Codes keep their meaning through `CHECK`
+    constraints (`ACCT_TYPE IN ('S','C')`), the 88 levels of the copybooks.
+  - A reject keeps the transaction exactly as it was received (`RAW_TXN`, 53 characters) next to the columns that
+    could be read: its amount or date may be the reason it was rejected, so they may be `NULL`.
+- **Load with SQL\*Loader** (`scripts/load-db.sh BUSINESS_DATE`): runs after EODBATCH, like a downstream feed. A
+  control file per file (`db/*.ctl`) cuts the fixed-length records by position (`POSITION(1:10)`), the way copybook
+  layouts are usually loaded. The rows go to staging tables first (`ERRORS=0`: a record that does not convert stops
+  the load); a PL/SQL step (`db/load.sql`) then replaces the rows of that business date in the real tables, and the
+  reconciliation runs in the same transaction, which commits only when every check is OK. A reload gives the same
+  tables, and a failed load or a day out of balance changes nothing. Only the last day that EODBATCH closed can be
+  loaded: the other files of the work directory belong to it. The batch does not need the database.
+  - `db/load-feed.sh` needs only bash, sqlldr and sqlplus, so the same file runs on a workstation, in a container
+    or on the database server. The password comes from a file and never appears on a command line.
+  - Return codes: 0 loaded and reconciled; 8 refused date, rejected record or reconciliation mismatch; 12 missing
+    feed file or no connection.
+- **Reconciliation in SQL** (`db/recon.sql`): the checks of RECON again, in SQL against the tables, plus those that
+  need more than one file or more than one day. Rows = records of every feed file; sum of balances = closing balance
+  of the day; opening + movements = closing; journal by type = control totals; rejects by step = control totals;
+  every movement changes the balance by its amount; the day opens with the close of the day before; the balance chain
+  of every account across days (`LAG`); the last movement of every account = its balance. A mismatch ends the job with
+  RC 8, like RECON (`WHENEVER SQLERROR EXIT 8 ROLLBACK` in SQL\*Plus).
+- **Tests** (`tests/db/test-db.sh`): the sample day loads and reconciles; the tables give back the five files byte
+  for byte; a reload changes nothing; three days in a row; a changed balance, a missing journal record, a reject code
+  of the wrong step, an unknown reject code, an amount that is not numeric and an account missing from the unload each
+  end with RC 8 and leave the tables as they were; a missing feed file ends with RC 12. Without a database the test
+  prints SKIP: it uses `DB_SERVICE` when set, otherwise a throwaway container when the image is already pulled
+  (`make db-test` pulls it). CI runs it in a second job with Oracle Free as a service container and Instant Client
+  in the job container (`tools/get-instant-client.sh`, checksums pinned).
+- **The run on the lab** (new PDB `BANK` on the RAC database): the lab has its own change process, so the work there
+  is a change request of the lab and is recorded in the lab, not in this repository. Points to plan in it:
+  - PDB created from the seed on the primary; the physical standby creates it from redo.
+  - TDE: new tablespaces are encrypted (`ENCRYPT_NEW_TABLESPACES=ALWAYS`), so the PDB needs its master key, and the
+    standby stops applying redo until it has a copy of the keystore with that key (the lab's keystore copy procedure).
+  - A RAC service for the PDB (`bank_svc`, preferred on instance 1, available on instance 2) for SQL\*Loader and
+    SQL\*Plus to connect to.
+  - Space: the fast recovery area was near its 80 % warning; check it first. The data is a few KB.
+  - The repository gets only the result: the commands, the row counts and the reconciliation output, without host
+    names or passwords.
+- **Embedded SQL, if time allows:** a COBOL program ACCTSQL that reads `ACCOUNT` with a cursor (`EXEC SQL DECLARE
+  CURSOR`, `FETCH`, `SQLCODE` after every statement) and writes the layout of ACCTDUMP; its output must equal ACCTDUMP
+  of the master. Oracle's own precompiler, Pro\*COBOL, does not support GnuCOBOL; GixSQL does, through the Oracle
+  client libraries. Not needed for the goal of M9.
+- **Done when:** in the container and on the lab, the sample day loads and reconciles in SQL with RC 0; in the
+  container, three days in a row do too, and every damaged case ends with RC 8 without changing the tables; CI runs
+  the database tests.
+
 ## 5. Out of scope
 
 - User interface and online transactions (CICS): left for project 2 (REST API).

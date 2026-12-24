@@ -23,7 +23,7 @@ if [[ -e $DD_DAYCTL ]]; then
   if [[ ${2:-} != --force ]]; then
     echo "$WORK already has a master in use. --force replaces it and its history" >&2; exit 8
   fi
-  rm -rf "${WORK:?}/dayctl.txt" "${WORK:?}/progress" "${WORK:?}/backup" "${WORK:?}/archive"
+  rm -rf "${WORK:?}/dayctl.txt" "${WORK:?}/progress" "${WORK:?}/backup" "${WORK:?}/archive" "${WORK:?}/dbfeed"
 fi
 
 "$BIN/acctload" "$1"
