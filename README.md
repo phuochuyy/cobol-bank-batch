@@ -157,8 +157,10 @@ DBRECON: OK       JOURNAL ROWS THAT BREAK THE BALANCE CHAIN
 DBRECON: all checks OK for 20261214
 ```
 
-The tests and CI use Oracle Database Free in a container. The SQL uses only what Oracle 19c has, and the mapping of
-every field (`COMP-3` to `NUMBER(15,2)`, dates, blanks and `NULL`, 88 levels to check constraints) is in
+The tests and CI use Oracle Database Free in a container. The same files also ran on an Oracle 19c two-node RAC with
+a Data Guard standby and TDE, in a new PDB with a RAC service. The day loaded with all checks OK, a damaged feed was
+rolled back, and the standby has the same rows ([docs/oracle-run.md](docs/oracle-run.md)). The mapping of every field
+(`COMP-3` to `NUMBER(15,2)`, dates, blanks and `NULL`, 88 levels to check constraints) is in
 [docs/db-mapping.md](docs/db-mapping.md).
 
 ## Problems found along the way
@@ -200,5 +202,6 @@ docs/             plan, job overview, testing, z/OS notes, database mapping
 - [docs/testing.md](docs/testing.md): the test levels
 - [docs/zos-notes.md](docs/zos-notes.md): running on z/OS, and how GnuCOBOL and Enterprise COBOL differ
 - [docs/db-mapping.md](docs/db-mapping.md): every field of the files mapped to an Oracle column, and the conversion rules
+- [docs/oracle-run.md](docs/oracle-run.md): the run on Oracle 19c RAC with Data Guard and TDE
 - [cobol-bank-modernization](https://github.com/phuochuyy/cobol-bank-modernization): the companion project that parses
   the copybooks, wraps the logic in a REST API, rewrites interest calculation in Java and runs the batch on Kubernetes

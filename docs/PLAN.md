@@ -274,7 +274,7 @@ Directory structure, copybooks, stub programs, `run-eod.sh` with restart, data g
 - Write a short post (blog or LinkedIn) about what was learned.
 - ~~Tag `v1.0`~~: dropped by the owner. The repo is already public.
 
-### M9. Move the data to a relational database: Oracle (week 7)
+### M9. Move the data to a relational database: Oracle (done)
 Goal: the step that most migration projects take after the code, from files to an RDBMS. The batch keeps its files;
 after each day, a separate job loads them into Oracle and reconciles them there with SQL. As in M7, the automated
 tests run without the real system, and one recorded run on the real system proves the result.
@@ -342,6 +342,15 @@ tests run without the real system, and one recorded run on the real system prove
   - Space: the fast recovery area was near its 80 % warning; check it first. The data is a few KB.
   - The repository gets only the result: the commands, the row counts and the reconciliation output, without host
     names or passwords.
+- Done on 24/12/2026: the container part (tests in CI with Oracle Free) and the run on the lab, recorded in
+  `docs/oracle-run.md`:
+  - PDB `BANK` on the 19c RAC, with the standby by redo, a TDE key and a RAC service.
+  - The sample day loaded with RC 0 and all 25 checks OK.
+  - A reload changed nothing, and a damaged feed was rolled back with RC 8.
+  - The standby has the same rows.
+
+  Found on the way: the redo of `SET KEY` stops the standby's redo apply until it has the keystore copy (23 s), and
+  with a `DB_DOMAIN` the service needs its full name in an easy connect string.
 - **Embedded SQL, if time allows:** a COBOL program ACCTSQL that reads `ACCOUNT` with a cursor (`EXEC SQL DECLARE
   CURSOR`, `FETCH`, `SQLCODE` after every statement) and writes the layout of ACCTDUMP; its output must equal ACCTDUMP
   of the master. Oracle's own precompiler, Pro\*COBOL, does not support GnuCOBOL; GixSQL does, through the Oracle
