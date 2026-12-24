@@ -29,7 +29,8 @@ jobs:
       - name: Regression tests
         run: make test
 
-  # M9: the database load and its SQL reconciliation, against Oracle Database Free.
+  # M9 and M10: the database load, its SQL reconciliation and the programs with
+  # embedded SQL, against Oracle Database Free.
   # The job container cannot reach Docker, so the client tools come from Oracle
   # Instant Client and the database runs as a service container named "oracle".
   database:
@@ -52,9 +53,7 @@ jobs:
       - name: Install toolchain
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends gnucobol3 make python3 git ca-certificates curl unzip libaio1t64
-          # Instant Client 19 looks for libaio.so.1, trixie names it libaio.so.1t64
-          ln -sf /usr/lib/x86_64-linux-gnu/libaio.so.1t64 /usr/lib/x86_64-linux-gnu/libaio.so.1
+          apt-get install -y --no-install-recommends gnucobol3 make python3 git ca-certificates curl unzip libaio1t64 procps
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
         with:
@@ -67,6 +66,8 @@ jobs:
           dir=$(tools/get-instant-client.sh)
           echo "$dir" >> "$GITHUB_PATH"
           echo "LD_LIBRARY_PATH=$dir" >> "$GITHUB_ENV"
+      - name: Build the programs with embedded SQL
+        run: make sql
       - name: Database tests
         env:
           DB_SERVICE: oracle:1521/FREEPDB1
@@ -75,3 +76,4 @@ jobs:
         run: |
           printf '%s' CiOnlyTestPassword1 > "$DB_PASSWORD_FILE"
           tests/db/test-db.sh
+          tests/db/test-sql.sh

@@ -1,0 +1,444 @@
+      *================================================================*
+      * SQLPOST - the posting of STEP30 (ACCTUPDT) in the database
+      * Same input and same rules (PLAN.md 3.2), but accounts, journal
+      * and rejects are Oracle tables. scripts/parallel-run.sh compares
+      * the result with ACCTUPDT.
+      *
+      * Commits after every n transactions (a unit of work). The
+      * checkpoint row is updated in the same unit as the postings, so
+      * after a failure both are there or neither is: run the program
+      * again and it goes on after the last commit.
+      *
+      * PARM  : YYYYMMDD [n], n = 1 to 99999, 10 when it is missing
+      * Input : TXNSRT (LINE SEQUENTIAL, copybook TXNREC)
+      *         DBCONN (see the subprogram DBCONN)
+      * Tables: PAR_ACCOUNT, PAR_JOURNAL, PAR_REJECT, PAR_TXNID,
+      *         PAR_CHECKPOINT (db/parallel.sql)
+      * RC    : 0 ok, 4 transactions rejected,
+      *         8 no opening balances, day already posted, or the input
+      *           is not the file of the first run
+      *         12 SQL error or unexpected FILE STATUS
+      *================================================================*
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. SQLPOST.
+
+       ENVIRONMENT DIVISION.
+       INPUT-OUTPUT SECTION.
+       FILE-CONTROL.
+           SELECT TXNSRT-FILE ASSIGN TO "TXNSRT"
+               ORGANIZATION IS LINE SEQUENTIAL
+               FILE STATUS IS WS-TXNSRT-STATUS.
+
+       DATA DIVISION.
+       FILE SECTION.
+       FD  TXNSRT-FILE.
+           COPY TXNREC.
+
+       WORKING-STORAGE SECTION.
+       01  WS-TXNSRT-STATUS            PIC X(2).
+           88  TXNSRT-OK                         VALUE "00".
+           88  TXNSRT-EOF                        VALUE "10".
+       01  WS-CONNECTED                PIC X(1).
+           88  DB-CONNECTED                      VALUE "Y".
+
+       01  WS-PARM                     PIC X(40).
+       01  WS-COMMIT-TEXT              PIC X(5).
+       01  WS-COMMIT-EVERY             PIC 9(5)      COMP-3 VALUE 10.
+
+      * Oracle codes, with those of DB2 for the same event
+       01  WS-SQLCODE                  PIC S9(9)     COMP-5.
+           88  SQL-OK                            VALUE 0.
+           88  SQL-NOT-FOUND                     VALUE 100.
+      *    DB2: -803
+           88  SQL-DUPLICATE-KEY                 VALUE -1.
+      *    WAIT n is over, 23ai and 19c. DB2: -911 or -913
+           88  SQL-LOCK-TIMEOUT                  VALUE -54 -30006.
+       01  WS-ABORT-ACTION             PIC X(20).
+       01  WS-EDIT-SQLCODE             PIC -(8)9.
+
+       01  WS-REJECT-REASON.
+           05  WS-REASON-CODE          PIC X(4).
+               88  TXN-ACCEPTED                  VALUE SPACES.
+           05  WS-REASON-TEXT          PIC X(40).
+
+       01  WS-SKIPPED-COUNT            PIC 9(9)      COMP-3 VALUE 0.
+       01  WS-SKIPPED-AMOUNT           PIC S9(15)V99 COMP-3 VALUE 0.
+       01  WS-LAST-TXN-ID              PIC X(12)     VALUE SPACES.
+       01  WS-UNIT-COUNT               PIC 9(5)      COMP-3 VALUE 0.
+       01  WS-COMMIT-COUNT             PIC 9(9)      COMP-3 VALUE 0.
+       01  WS-EDIT-COUNT               PIC ZZZ,ZZZ,ZZ9.
+
+      * procob does not expand COPY, so the host variables are declared
+      * here and not taken from the copybooks
+           EXEC SQL BEGIN DECLARE SECTION END-EXEC.
+       01  HV-POST-DATE                PIC X(8).
+       01  HV-ACCT-ID                  PIC X(10).
+       01  HV-BRANCH                   PIC X(4).
+       01  HV-BALANCE                  PIC S9(13)V99 COMP-3.
+       01  HV-NEW-BALANCE              PIC S9(13)V99 COMP-3.
+       01  HV-TXN-ID                   PIC X(12).
+       01  HV-TXN-TYPE                 PIC X(1).
+       01  HV-AMOUNT                   PIC S9(11)V99 COMP-3.
+       01  HV-TXN-TIME                 PIC X(6).
+       01  HV-RAW-TXN                  PIC X(53).
+       01  HV-REASON-CODE              PIC X(4).
+       01  HV-REASON-TEXT              PIC X(40).
+      *    The checkpoint row
+       01  HV-RECORDS                  PIC S9(9)     COMP-3.
+       01  HV-RECORDS-AMOUNT           PIC S9(15)V99 COMP-3.
+       01  HV-LAST-TXN-ID              PIC X(12).
+       01  HV-JOURNAL-ROWS             PIC S9(9)     COMP-3.
+       01  HV-REJECT-ROWS              PIC S9(9)     COMP-3.
+       01  HV-DAY-STATUS               PIC X(1).
+           88  DAY-POSTED                        VALUE "D".
+       01  HV-LOCKED-RECORDS           PIC S9(9)     COMP-3.
+      *    An indicator variable: -1 when the column is NULL. Without
+      *    it a NULL is an error (-1405, on DB2 -305).
+       01  HV-LAST-TXN-IND             PIC S9(4)     COMP-5.
+           EXEC SQL END DECLARE SECTION END-EXEC.
+
+           EXEC SQL INCLUDE SQLCA END-EXEC.
+
+       PROCEDURE DIVISION.
+       0000-MAIN.
+           PERFORM 1000-INIT
+           PERFORM 2000-PROCESS UNTIL TXNSRT-EOF
+           PERFORM 3000-CLOSE-DAY
+           PERFORM 9000-TERM
+           GOBACK.
+
+       1000-INIT.
+           PERFORM 1100-READ-PARM
+           CALL "DBCONN" USING WS-CONNECTED
+           IF NOT DB-CONNECTED
+               MOVE 12 TO RETURN-CODE
+               GOBACK
+           END-IF
+           OPEN INPUT TXNSRT-FILE
+           IF NOT TXNSRT-OK
+               MOVE "OPEN TXNSRT" TO WS-ABORT-ACTION
+               PERFORM 9800-FILE-ERROR
+           END-IF
+           PERFORM 1200-READ-CHECKPOINT
+           IF HV-RECORDS > 0
+               PERFORM 1300-REPOSITION
+           END-IF
+           PERFORM 8000-READ-TXNSRT.
+
+       1100-READ-PARM.
+           ACCEPT WS-PARM FROM COMMAND-LINE
+           MOVE SPACES TO HV-POST-DATE WS-COMMIT-TEXT
+           UNSTRING WS-PARM DELIMITED BY ALL SPACE
+               INTO HV-POST-DATE WS-COMMIT-TEXT
+           END-UNSTRING
+           IF WS-COMMIT-TEXT NOT = SPACES
+               AND FUNCTION TEST-NUMVAL(WS-COMMIT-TEXT) = 0
+               MOVE FUNCTION NUMVAL(WS-COMMIT-TEXT)
+                 TO WS-COMMIT-EVERY
+           ELSE
+               IF WS-COMMIT-TEXT NOT = SPACES
+                   MOVE 0 TO WS-COMMIT-EVERY
+               END-IF
+           END-IF
+           DISPLAY "SQLPOST: business date " HV-POST-DATE
+                   ", commit every " WS-COMMIT-EVERY
+           IF HV-POST-DATE IS NOT NUMERIC OR WS-COMMIT-EVERY = 0
+               DISPLAY "SQLPOST: the PARM must be YYYYMMDD [n]"
+               MOVE 12 TO RETURN-CODE
+               GOBACK
+           END-IF.
+
+       1200-READ-CHECKPOINT.
+           MOVE SPACES TO HV-LAST-TXN-ID
+           EXEC SQL
+               SELECT RECORDS_DONE, RECORDS_AMOUNT, LAST_TXN_ID,
+                      JOURNAL_ROWS, REJECT_ROWS, DAY_STATUS
+               INTO :HV-RECORDS, :HV-RECORDS-AMOUNT,
+                    :HV-LAST-TXN-ID:HV-LAST-TXN-IND,
+                    :HV-JOURNAL-ROWS, :HV-REJECT-ROWS,
+                    :HV-DAY-STATUS
+               FROM PAR_CHECKPOINT
+               WHERE POST_DATE = TO_DATE(:HV-POST-DATE, 'YYYYMMDD')
+           END-EXEC
+           MOVE "READ CHECKPOINT" TO WS-ABORT-ACTION
+           PERFORM 8100-CHECK-SQL
+           IF SQL-NOT-FOUND
+               DISPLAY "SQLPOST: no opening balances for this day"
+               PERFORM 9700-REFUSE
+           END-IF
+           IF DAY-POSTED
+               DISPLAY "SQLPOST: this day is already posted"
+               PERFORM 9700-REFUSE
+           END-IF.
+
+       1300-REPOSITION.
+      *    The file is not under the control of the database: read past
+      *    the records of the units that are committed. Their number,
+      *    amount and last id must be those of the checkpoint.
+           PERFORM 8000-READ-TXNSRT
+           PERFORM UNTIL TXNSRT-EOF
+               ADD 1 TO WS-SKIPPED-COUNT
+               ADD TXN-AMOUNT TO WS-SKIPPED-AMOUNT
+               MOVE TXN-ID TO WS-LAST-TXN-ID
+               IF WS-SKIPPED-COUNT = HV-RECORDS
+                   EXIT PERFORM
+               END-IF
+               PERFORM 8000-READ-TXNSRT
+           END-PERFORM
+           IF WS-SKIPPED-COUNT NOT = HV-RECORDS
+               OR WS-SKIPPED-AMOUNT NOT = HV-RECORDS-AMOUNT
+               OR WS-LAST-TXN-ID NOT = HV-LAST-TXN-ID
+               DISPLAY "SQLPOST: TXNSRT is not the file of the first "
+                       "run"
+               PERFORM 9700-REFUSE
+           END-IF
+           MOVE HV-RECORDS TO WS-EDIT-COUNT
+           DISPLAY "SQLPOST: restart after record " WS-EDIT-COUNT.
+
+       2000-PROCESS.
+           IF WS-UNIT-COUNT = 0
+               PERFORM 2050-START-UNIT
+           END-IF
+           MOVE TXN-ID           TO HV-TXN-ID
+           MOVE TXN-ACCT-ID      TO HV-ACCT-ID
+           MOVE TXN-TYPE         TO HV-TXN-TYPE
+           MOVE TXN-AMOUNT       TO HV-AMOUNT
+           MOVE TXN-TIME         TO HV-TXN-TIME
+           MOVE SPACES           TO WS-REJECT-REASON
+           PERFORM 2100-CHECK-DUPLICATE
+           IF TXN-ACCEPTED
+               PERFORM 2200-READ-ACCOUNT
+               PERFORM 2300-CALCULATE-BALANCE
+           END-IF
+           IF TXN-ACCEPTED
+               PERFORM 2400-WRITE-JOURNAL
+               PERFORM 2500-UPDATE-ACCOUNT
+           ELSE
+               PERFORM 2700-WRITE-REJECT
+           END-IF
+           ADD 1 TO HV-RECORDS
+           ADD TXN-AMOUNT TO HV-RECORDS-AMOUNT
+           MOVE TXN-ID TO HV-LAST-TXN-ID
+           ADD 1 TO WS-UNIT-COUNT
+           IF WS-UNIT-COUNT >= WS-COMMIT-EVERY
+               PERFORM 2800-COMMIT-UNIT
+           END-IF
+           PERFORM 8000-READ-TXNSRT.
+
+       2050-START-UNIT.
+      *    COMMIT releases every lock, so each unit locks the checkpoint
+      *    again. A second SQLPOST of the same day waits here, and then
+      *    finds a checkpoint that it did not write.
+           EXEC SQL
+               SELECT RECORDS_DONE INTO :HV-LOCKED-RECORDS
+               FROM PAR_CHECKPOINT
+               WHERE POST_DATE = TO_DATE(:HV-POST-DATE, 'YYYYMMDD')
+               FOR UPDATE WAIT 30
+           END-EXEC
+           MOVE "LOCK CHECKPOINT" TO WS-ABORT-ACTION
+           PERFORM 8200-CHECK-SQL-ROW
+           IF HV-LOCKED-RECORDS NOT = HV-RECORDS
+               DISPLAY "SQLPOST: another run is posting this day"
+               PERFORM 9900-ABORT
+           END-IF.
+
+       2100-CHECK-DUPLICATE.
+      *    The primary key finds a second use of an id, as status 22
+      *    does in the work file of ACCTUPDT. Only this INSERT fails,
+      *    the unit of work goes on. The id counts as used even when
+      *    the transaction is rejected later.
+           EXEC SQL
+               INSERT INTO PAR_TXNID (POST_DATE, TXN_ID)
+               VALUES (TO_DATE(:HV-POST-DATE, 'YYYYMMDD'), :HV-TXN-ID)
+           END-EXEC
+           MOVE SQLCODE TO WS-SQLCODE
+           IF SQL-DUPLICATE-KEY
+               MOVE "R007" TO WS-REASON-CODE
+               MOVE "DUPLICATE TRANSACTION ID" TO WS-REASON-TEXT
+           ELSE
+               MOVE "INSERT TXNID" TO WS-ABORT-ACTION
+               PERFORM 8200-CHECK-SQL-ROW
+           END-IF.
+
+       2200-READ-ACCOUNT.
+      *    FOR UPDATE locks the row until the COMMIT: nobody can change
+      *    the balance between this read and the UPDATE. TXNVALID has
+      *    checked the account, so "not found" is a severe error.
+           EXEC SQL
+               SELECT BRANCH, BALANCE INTO :HV-BRANCH, :HV-BALANCE
+               FROM PAR_ACCOUNT
+               WHERE ACCT_ID = :HV-ACCT-ID
+               FOR UPDATE WAIT 30
+           END-EXEC
+           MOVE "READ ACCOUNT" TO WS-ABORT-ACTION
+           PERFORM 8200-CHECK-SQL-ROW.
+
+       2300-CALCULATE-BALANCE.
+           EVALUATE TRUE
+               WHEN TXN-DEPOSIT
+                   ADD HV-AMOUNT HV-BALANCE GIVING HV-NEW-BALANCE
+                       ON SIZE ERROR PERFORM 9600-OVERFLOW
+                   END-ADD
+               WHEN TXN-WITHDRAWAL
+                   SUBTRACT HV-AMOUNT FROM HV-BALANCE
+                       GIVING HV-NEW-BALANCE
+                       ON SIZE ERROR PERFORM 9600-OVERFLOW
+                   END-SUBTRACT
+                   IF HV-NEW-BALANCE < 0
+                       MOVE "R006" TO WS-REASON-CODE
+                       MOVE "INSUFFICIENT FUNDS" TO WS-REASON-TEXT
+                   END-IF
+      *        A fee is always taken, even below zero (PLAN.md 3.2)
+               WHEN TXN-FEE
+                   SUBTRACT HV-AMOUNT FROM HV-BALANCE
+                       GIVING HV-NEW-BALANCE
+                       ON SIZE ERROR PERFORM 9600-OVERFLOW
+                   END-SUBTRACT
+               WHEN OTHER
+                   DISPLAY "SQLPOST: unexpected type in " TXN-REC
+                   PERFORM 9900-ABORT
+           END-EVALUATE.
+
+       2400-WRITE-JOURNAL.
+           ADD 1 TO HV-JOURNAL-ROWS
+           EXEC SQL
+               INSERT INTO PAR_JOURNAL
+                   (POST_DATE, LINE_NO, TXN_ID, ACCT_ID, BRANCH,
+                    TXN_TYPE, AMOUNT, BALANCE_BEFORE, BALANCE_AFTER,
+                    TXN_TIME)
+               VALUES (TO_DATE(:HV-POST-DATE, 'YYYYMMDD'),
+                    :HV-JOURNAL-ROWS, :HV-TXN-ID, :HV-ACCT-ID,
+                    :HV-BRANCH, :HV-TXN-TYPE, :HV-AMOUNT,
+                    :HV-BALANCE, :HV-NEW-BALANCE, :HV-TXN-TIME)
+           END-EXEC
+           MOVE "INSERT JOURNAL" TO WS-ABORT-ACTION
+           PERFORM 8200-CHECK-SQL-ROW.
+
+       2500-UPDATE-ACCOUNT.
+           EXEC SQL
+               UPDATE PAR_ACCOUNT SET BALANCE = :HV-NEW-BALANCE
+               WHERE ACCT_ID = :HV-ACCT-ID
+           END-EXEC
+           MOVE "UPDATE ACCOUNT" TO WS-ABORT-ACTION
+           PERFORM 8200-CHECK-SQL-ROW.
+
+       2700-WRITE-REJECT.
+           ADD 1 TO HV-REJECT-ROWS
+           MOVE TXN-REC          TO HV-RAW-TXN
+           MOVE WS-REASON-CODE   TO HV-REASON-CODE
+           MOVE WS-REASON-TEXT   TO HV-REASON-TEXT
+           EXEC SQL
+               INSERT INTO PAR_REJECT
+                   (POST_DATE, LINE_NO, RAW_TXN, AMOUNT, REASON_CODE,
+                    REASON_TEXT)
+               VALUES (TO_DATE(:HV-POST-DATE, 'YYYYMMDD'),
+                    :HV-REJECT-ROWS, :HV-RAW-TXN, :HV-AMOUNT,
+                    :HV-REASON-CODE, :HV-REASON-TEXT)
+           END-EXEC
+           MOVE "INSERT REJECT" TO WS-ABORT-ACTION
+           PERFORM 8200-CHECK-SQL-ROW.
+
+       2800-COMMIT-UNIT.
+      *    The checkpoint first, then one COMMIT for everything. When
+      *    the connection is lost during the COMMIT, the program cannot
+      *    know if it worked, but the checkpoint row does.
+           EXEC SQL
+               UPDATE PAR_CHECKPOINT
+               SET RECORDS_DONE   = :HV-RECORDS,
+                   RECORDS_AMOUNT = :HV-RECORDS-AMOUNT,
+                   LAST_TXN_ID    = :HV-LAST-TXN-ID,
+                   JOURNAL_ROWS   = :HV-JOURNAL-ROWS,
+                   REJECT_ROWS    = :HV-REJECT-ROWS,
+                   DAY_STATUS     = :HV-DAY-STATUS
+               WHERE POST_DATE = TO_DATE(:HV-POST-DATE, 'YYYYMMDD')
+           END-EXEC
+           MOVE "UPDATE CHECKPOINT" TO WS-ABORT-ACTION
+           PERFORM 8200-CHECK-SQL-ROW
+           EXEC SQL COMMIT WORK END-EXEC
+           MOVE "COMMIT" TO WS-ABORT-ACTION
+           PERFORM 8100-CHECK-SQL
+           ADD 1 TO WS-COMMIT-COUNT
+           MOVE 0 TO WS-UNIT-COUNT.
+
+       3000-CLOSE-DAY.
+      *    The last unit can be short, or empty on a day without
+      *    transactions. It also marks the day as posted.
+           IF WS-UNIT-COUNT = 0
+               PERFORM 2050-START-UNIT
+           END-IF
+           SET DAY-POSTED TO TRUE
+           PERFORM 2800-COMMIT-UNIT.
+
+       8000-READ-TXNSRT.
+           READ TXNSRT-FILE
+           IF NOT TXNSRT-OK AND NOT TXNSRT-EOF
+               MOVE "READ TXNSRT" TO WS-ABORT-ACTION
+               PERFORM 9800-FILE-ERROR
+           END-IF.
+
+       8100-CHECK-SQL.
+      *    After every statement, like a FILE STATUS. The caller decides
+      *    what 100 (no row) means.
+           MOVE SQLCODE TO WS-SQLCODE
+           IF NOT SQL-OK AND NOT SQL-NOT-FOUND
+               PERFORM 9500-SQL-ERROR
+           END-IF.
+
+       8200-CHECK-SQL-ROW.
+      *    For a statement that must find its row
+           MOVE SQLCODE TO WS-SQLCODE
+           IF NOT SQL-OK
+               PERFORM 9500-SQL-ERROR
+           END-IF.
+
+       9000-TERM.
+           CLOSE TXNSRT-FILE
+           EXEC SQL COMMIT WORK RELEASE END-EXEC
+           MOVE HV-RECORDS TO WS-EDIT-COUNT
+           DISPLAY "SQLPOST: transactions read     " WS-EDIT-COUNT
+           MOVE HV-JOURNAL-ROWS TO WS-EDIT-COUNT
+           DISPLAY "SQLPOST: posted                " WS-EDIT-COUNT
+           MOVE HV-REJECT-ROWS TO WS-EDIT-COUNT
+           DISPLAY "SQLPOST: rejected              " WS-EDIT-COUNT
+           MOVE WS-COMMIT-COUNT TO WS-EDIT-COUNT
+           DISPLAY "SQLPOST: commits in this run   " WS-EDIT-COUNT
+           IF HV-REJECT-ROWS > 0
+               MOVE 4 TO RETURN-CODE
+           ELSE
+               MOVE 0 TO RETURN-CODE
+           END-IF.
+
+       9500-SQL-ERROR.
+           MOVE WS-SQLCODE TO WS-EDIT-SQLCODE
+           INSPECT SQLERRMC REPLACING ALL X"0A" BY SPACE
+           DISPLAY "SQLPOST: " WS-ABORT-ACTION
+                   " failed, SQLCODE " WS-EDIT-SQLCODE
+           DISPLAY "SQLPOST: " SQLERRMC
+           IF SQL-LOCK-TIMEOUT
+               DISPLAY "SQLPOST: another session holds the lock"
+           END-IF
+           PERFORM 9900-ABORT.
+
+       9600-OVERFLOW.
+           DISPLAY "SQLPOST: balance overflow, account " HV-ACCT-ID
+                   " transaction " HV-TXN-ID
+           PERFORM 9900-ABORT.
+
+       9700-REFUSE.
+           EXEC SQL ROLLBACK WORK RELEASE END-EXEC
+           MOVE 8 TO RETURN-CODE
+           GOBACK.
+
+       9800-FILE-ERROR.
+           DISPLAY "SQLPOST: " WS-ABORT-ACTION
+                   " failed, FILE STATUS " WS-TXNSRT-STATUS
+           PERFORM 9900-ABORT.
+
+       9900-ABORT.
+      *    Undo the open unit. The result of the ROLLBACK is not
+      *    checked: without a connection the database does it itself.
+           EXEC SQL ROLLBACK WORK RELEASE END-EXEC
+           DISPLAY "SQLPOST: rolled back to the last commit, "
+                   "run it again to go on"
+           MOVE 12 TO RETURN-CODE
+           GOBACK.

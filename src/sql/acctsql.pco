@@ -1,0 +1,150 @@
+      *================================================================*
+      * ACCTSQL - utility, not a job step
+      * Unload the table ACCOUNT to text in the ACCTIN layout, in key
+      * order. The same output as ACCTDUMP, read with a cursor instead
+      * of from the indexed file.
+      *
+      * Input : table ACCOUNT (db/schema.sql), DBCONN (see DBCONN)
+      * Output: ACCTOUT  (LINE SEQUENTIAL, copybook ACCTIN)
+      * RC    : 0 ok, 12 SQL error or unexpected FILE STATUS
+      *================================================================*
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. ACCTSQL.
+
+       ENVIRONMENT DIVISION.
+       INPUT-OUTPUT SECTION.
+       FILE-CONTROL.
+           SELECT ACCTOUT-FILE ASSIGN TO "ACCTOUT"
+               ORGANIZATION IS LINE SEQUENTIAL
+               FILE STATUS IS WS-ACCTOUT-STATUS.
+
+       DATA DIVISION.
+       FILE SECTION.
+       FD  ACCTOUT-FILE.
+           COPY ACCTIN.
+
+       WORKING-STORAGE SECTION.
+       01  WS-ACCTOUT-STATUS           PIC X(2).
+           88  ACCTOUT-OK                        VALUE "00".
+       01  WS-CONNECTED                PIC X(1).
+           88  DB-CONNECTED                      VALUE "Y".
+       01  WS-SQLCODE                  PIC S9(9) COMP-5.
+           88  SQL-OK                            VALUE 0.
+           88  SQL-END-OF-DATA                   VALUE 100.
+       01  WS-ABORT-ACTION             PIC X(16).
+       01  WS-EDIT-SQLCODE             PIC -(8)9.
+
+      * Host variables: the fields that SQL statements name with a
+      * colon. procob does not expand COPY, so they are declared here
+      * and not taken from the copybook.
+           EXEC SQL BEGIN DECLARE SECTION END-EXEC.
+       01  HV-ACCT-ID                  PIC X(10).
+       01  HV-BRANCH                   PIC X(4).
+       01  HV-NAME                     PIC X(30).
+       01  HV-TYPE                     PIC X(1).
+       01  HV-STATUS                   PIC X(1).
+       01  HV-BALANCE                  PIC S9(13)V99 COMP-3.
+       01  HV-INT-RATE                 PIC S9(3)V9(4) COMP-3.
+       01  HV-OPEN-DATE                PIC X(8).
+           EXEC SQL END DECLARE SECTION END-EXEC.
+
+           EXEC SQL INCLUDE SQLCA END-EXEC.
+
+      * A declaration, not a statement that runs. The dates leave the
+      * database as text: a DATE has no COBOL picture.
+           EXEC SQL
+               DECLARE ACCOUNT_CURSOR CURSOR FOR
+               SELECT ACCT_ID, BRANCH, ACCT_NAME, ACCT_TYPE,
+                      ACCT_STATUS, BALANCE, INT_RATE,
+                      TO_CHAR(OPEN_DATE, 'YYYYMMDD')
+               FROM ACCOUNT
+               ORDER BY ACCT_ID
+           END-EXEC.
+
+       01  WS-UNLOADED-COUNT           PIC 9(7)      COMP-3 VALUE 0.
+       01  WS-EDIT-COUNT               PIC Z,ZZZ,ZZ9.
+
+       PROCEDURE DIVISION.
+       0000-MAIN.
+           PERFORM 1000-INIT
+           PERFORM 2000-PROCESS UNTIL SQL-END-OF-DATA
+           PERFORM 9000-TERM
+           GOBACK.
+
+       1000-INIT.
+           CALL "DBCONN" USING WS-CONNECTED
+           IF NOT DB-CONNECTED
+               MOVE 12 TO RETURN-CODE
+               GOBACK
+           END-IF
+           OPEN OUTPUT ACCTOUT-FILE
+           MOVE "OPEN ACCTOUT" TO WS-ABORT-ACTION
+           PERFORM 8100-CHECK-ACCTOUT
+           EXEC SQL OPEN ACCOUNT_CURSOR END-EXEC
+           MOVE "OPEN CURSOR" TO WS-ABORT-ACTION
+           PERFORM 8200-CHECK-SQL
+           PERFORM 8000-FETCH-ACCOUNT.
+
+       2000-PROCESS.
+           MOVE HV-ACCT-ID       TO ACCTIN-ID
+           MOVE HV-BRANCH        TO ACCTIN-BRANCH
+           MOVE HV-NAME          TO ACCTIN-NAME
+           MOVE HV-TYPE          TO ACCTIN-TYPE
+           MOVE HV-STATUS        TO ACCTIN-STATUS
+           MOVE HV-BALANCE       TO ACCTIN-BALANCE
+           MOVE HV-INT-RATE      TO ACCTIN-INT-RATE
+           MOVE HV-OPEN-DATE     TO ACCTIN-OPEN-DATE
+           WRITE ACCTIN-REC
+           MOVE "WRITE ACCTOUT" TO WS-ABORT-ACTION
+           PERFORM 8100-CHECK-ACCTOUT
+           ADD 1 TO WS-UNLOADED-COUNT
+           PERFORM 8000-FETCH-ACCOUNT.
+
+       8000-FETCH-ACCOUNT.
+           EXEC SQL
+               FETCH ACCOUNT_CURSOR
+               INTO :HV-ACCT-ID, :HV-BRANCH, :HV-NAME, :HV-TYPE,
+                    :HV-STATUS, :HV-BALANCE, :HV-INT-RATE,
+                    :HV-OPEN-DATE
+           END-EXEC
+           MOVE "FETCH" TO WS-ABORT-ACTION
+           PERFORM 8200-CHECK-SQL.
+
+       8100-CHECK-ACCTOUT.
+           IF NOT ACCTOUT-OK
+               DISPLAY "ACCTSQL: " WS-ABORT-ACTION
+                       " failed, FILE STATUS " WS-ACCTOUT-STATUS
+               PERFORM 9900-ABORT
+           END-IF.
+
+       8200-CHECK-SQL.
+      *    The SQL counterpart of a FILE STATUS check. 100 = no row
+           MOVE SQLCODE TO WS-SQLCODE
+           IF NOT SQL-OK AND NOT SQL-END-OF-DATA
+               MOVE WS-SQLCODE TO WS-EDIT-SQLCODE
+               INSPECT SQLERRMC REPLACING ALL X"0A" BY SPACE
+               DISPLAY "ACCTSQL: " WS-ABORT-ACTION
+                       " failed, SQLCODE " WS-EDIT-SQLCODE
+               DISPLAY "ACCTSQL: " SQLERRMC
+               PERFORM 9900-ABORT
+           END-IF.
+
+       9000-TERM.
+           EXEC SQL CLOSE ACCOUNT_CURSOR END-EXEC
+           MOVE "CLOSE CURSOR" TO WS-ABORT-ACTION
+           PERFORM 8200-CHECK-SQL
+      *    RELEASE also disconnects
+           EXEC SQL COMMIT WORK RELEASE END-EXEC
+           MOVE "COMMIT" TO WS-ABORT-ACTION
+           PERFORM 8200-CHECK-SQL
+           CLOSE ACCTOUT-FILE
+           MOVE "CLOSE ACCTOUT" TO WS-ABORT-ACTION
+           PERFORM 8100-CHECK-ACCTOUT
+           MOVE WS-UNLOADED-COUNT TO WS-EDIT-COUNT
+           DISPLAY "ACCTSQL: accounts unloaded " WS-EDIT-COUNT
+           MOVE 0 TO RETURN-CODE.
+
+       9900-ABORT.
+           EXEC SQL ROLLBACK WORK RELEASE END-EXEC
+           MOVE 12 TO RETURN-CODE
+           GOBACK.

@@ -1,0 +1,85 @@
+      *================================================================*
+      * DBCONN - subprogram: connect to Oracle
+      * The connection belongs to the process, so the SQL of the caller
+      * uses it after this CALL. On DB2 for z/OS a batch program has no
+      * CONNECT: the JCL names the subsystem and the plan.
+      *
+      * Input : DBCONN (LINE SEQUENTIAL), three lines: user, service,
+      *         password. A file that only this user can read, made by
+      *         scripts/run-sql.sh: ps would show the text of a PARM.
+      * Output: LK-CONNECTED Y or N; the reason is displayed
+      *================================================================*
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. DBCONN.
+
+       ENVIRONMENT DIVISION.
+       INPUT-OUTPUT SECTION.
+       FILE-CONTROL.
+           SELECT DBCONN-FILE ASSIGN TO "DBCONN"
+               ORGANIZATION IS LINE SEQUENTIAL
+               FILE STATUS IS WS-DBCONN-STATUS.
+
+       DATA DIVISION.
+       FILE SECTION.
+       FD  DBCONN-FILE.
+       01  DBCONN-REC                  PIC X(128).
+
+       WORKING-STORAGE SECTION.
+       01  WS-DBCONN-STATUS            PIC X(2).
+           88  DBCONN-OK                         VALUE "00".
+
+      * VARYING makes a group of a length and a text (-LEN and -ARR).
+      * A password sent with trailing spaces is a wrong password.
+           EXEC SQL BEGIN DECLARE SECTION END-EXEC.
+       01  HV-USER                     PIC X(128) VARYING.
+       01  HV-SERVICE                  PIC X(128) VARYING.
+       01  HV-PASSWORD                 PIC X(128) VARYING.
+           EXEC SQL END DECLARE SECTION END-EXEC.
+
+           EXEC SQL INCLUDE SQLCA END-EXEC.
+
+       LINKAGE SECTION.
+       01  LK-CONNECTED                PIC X(1).
+
+       PROCEDURE DIVISION USING LK-CONNECTED.
+       0000-MAIN.
+           MOVE "N" TO LK-CONNECTED
+           OPEN INPUT DBCONN-FILE
+           PERFORM 8000-CHECK-DBCONN
+           PERFORM 8100-READ-LINE
+           MOVE DBCONN-REC TO HV-USER-ARR
+           MOVE FUNCTION LENGTH(FUNCTION TRIM(DBCONN-REC))
+             TO HV-USER-LEN
+           PERFORM 8100-READ-LINE
+           MOVE DBCONN-REC TO HV-SERVICE-ARR
+           MOVE FUNCTION LENGTH(FUNCTION TRIM(DBCONN-REC))
+             TO HV-SERVICE-LEN
+           PERFORM 8100-READ-LINE
+           MOVE DBCONN-REC TO HV-PASSWORD-ARR
+           MOVE FUNCTION LENGTH(FUNCTION TRIM(DBCONN-REC))
+             TO HV-PASSWORD-LEN
+           CLOSE DBCONN-FILE
+
+           EXEC SQL
+               CONNECT :HV-USER IDENTIFIED BY :HV-PASSWORD
+                   USING :HV-SERVICE
+           END-EXEC
+           MOVE SPACES TO HV-PASSWORD-ARR DBCONN-REC
+           IF SQLCODE = 0
+               MOVE "Y" TO LK-CONNECTED
+           ELSE
+               INSPECT SQLERRMC REPLACING ALL X"0A" BY SPACE
+               DISPLAY "DBCONN: " SQLERRMC
+           END-IF
+           GOBACK.
+
+       8000-CHECK-DBCONN.
+           IF NOT DBCONN-OK
+               DISPLAY "DBCONN: DBCONN failed, FILE STATUS "
+                       WS-DBCONN-STATUS
+               GOBACK
+           END-IF.
+
+       8100-READ-LINE.
+           READ DBCONN-FILE
+           PERFORM 8000-CHECK-DBCONN.

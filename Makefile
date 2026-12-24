@@ -8,7 +8,7 @@ BUSINESS_DATE ?= 20261214
 # The balances in data/accounts.txt are those at the close of this day
 OPENING_DATE  ?= 20261213
 
-.PHONY: all clean data init eod test unit zos db db-test
+.PHONY: all clean data init eod test unit zos db db-test sql parallel
 all: $(BIN)
 
 # $< is the main program; any other .cbl prerequisite is a subprogram that is
@@ -20,8 +20,46 @@ bin/%: src/%.cbl $(CPY) | bin
 # Name them as extra prerequisites of each caller.
 bin/txnvalid: src/sub/validtxn.cbl
 
-bin:
-	mkdir -p bin
+bin bin/sql:
+	mkdir -p $@
+
+# Programs with embedded SQL (docs/embedded-sql.md): procob, the Oracle precompiler,
+# turns src/sql/*.pco into COBOL that calls the Oracle client, then cobc compiles it.
+# A separate target, because it needs Oracle Instant Client (downloaded to .tools/):
+# the batch itself builds and runs without it.
+#   end_of_fetch=100  SQLCODE 100 at the end of the data as in DB2, not 1403
+#   picx=varchar2     a PIC X host variable is sent without its trailing spaces; the
+#                     default keeps them, and 'A1   ' is not equal to 'A1' in a VARCHAR2
+IC          := $(CURDIR)/.tools/instantclient_19_33
+PROCOBFLAGS ?= end_of_fetch=100 picx=varchar2
+SQLPGM      := $(patsubst src/sql/%.pco,bin/sql/%,$(wildcard src/sql/*.pco))
+sql: $(SQLPGM)
+
+$(IC)/sdk/procob:
+	tools/get-instant-client.sh > /dev/null
+
+# procob writes its messages to stdout: show them only when it fails
+bin/sql/%.cob: src/sql/%.pco | bin/sql $(IC)/sdk/procob
+	$(PROCOB)
+bin/sql/dbconn.cob: src/sql/sub/dbconn.pco | bin/sql $(IC)/sdk/procob
+	$(PROCOB)
+define PROCOB
+@echo procob $<
+@LD_LIBRARY_PATH=$(IC) $(IC)/sdk/procob iname=$< oname=$@ lname=$(@:.cob=.lis) $(PROCOBFLAGS) \
+  > $(@:.cob=.log) || { cat $(@:.cob=.log); rm -f $@; exit 1; }
+endef
+.PRECIOUS: bin/sql/%.cob
+
+SQLCOBCFLAGS := -fixed -g -Wall -debug -I $(CURDIR)/copybooks
+# In bin/sql, because cobc -c -g leaves the generated C in the current directory
+bin/sql/dbconn.o: bin/sql/dbconn.cob
+	cd bin/sql && $(COBC) -c $(SQLCOBCFLAGS) dbconn.cob
+
+# cobsqlintf.o maps the upper-case CALLs of the generated code to the C client.
+# The rpath lets the programs find the client without LD_LIBRARY_PATH.
+$(SQLPGM): bin/sql/%: bin/sql/%.cob bin/sql/dbconn.o $(CPY)
+	$(COBC) -x $(SQLCOBCFLAGS) -save-temps=bin/sql -o $@ $< bin/sql/dbconn.o $(IC)/cobsqlintf.o -L$(IC) -lclntsh \
+	  -Q "-Wl,--disable-new-dtags,-rpath,$(IC)"
 
 # Regenerate deterministic sample input in data/
 data:
@@ -56,12 +94,19 @@ test: all
 db: all
 	scripts/load-db.sh $(BUSINESS_DATE)
 
+# Post the business day again in Oracle with SQLPOST and compare it with ACCTUPDT
+# (docs/PLAN.md M10). Same connection variables as make db, and SQL_SERVICE when the
+# programs reach the database at another address than DB_RUN does.
+parallel: all sql
+	scripts/parallel-run.sh $(BUSINESS_DATE) || [ $$? -eq 4 ]
+
 # The database tests in a throwaway Oracle Free container (downloads the image the
 # first time). make test runs them too, but only when the image is already there.
 DB_IMAGE ?= gvenzl/oracle-free:23-slim-faststart
-db-test: all
+db-test: all sql
 	docker image inspect $(DB_IMAGE) > /dev/null 2>&1 || docker pull $(DB_IMAGE)
 	DB_IMAGE=$(DB_IMAGE) tests/db/test-db.sh
+	DB_IMAGE=$(DB_IMAGE) tests/db/test-sql.sh
 
 # The z/OS copies of the programs (see docs/zos-notes.md). tests/zos/test-zos.sh fails
 # when they are out of date.
