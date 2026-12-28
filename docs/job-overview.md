@@ -87,3 +87,10 @@ TOTAL BRANCH DN01                                 COUNT                         
 - It binds files to programs through `DD_<name>` environment variables.
 - It passes the business date as the `PARM`.
 - It stops on RC ≥ 8 and can restart from any step, restoring the updated files from the last backup.
+
+To run the next day on the balances that the first day left behind:
+
+```sh
+tools/gen_data.py --date 20261215 --seed 43 --out work/day2
+DATA_DIR=work/day2 scripts/run-eod.sh 20261215
+```
