@@ -8,31 +8,40 @@ in [decisions.md](decisions.md).
 
 ## Where the project stands
 
-The batch is complete. It runs on Linux and on z/OS with the same results, its data loads into Oracle and reconciles
+The daily job is complete. It runs on Linux and on z/OS with the same results, its data loads into Oracle and reconciles
 there, and a second posting program with embedded SQL gives the same rows as the first. Three
-smaller things are still open.
+smaller things are still open (section 1).
 
 What a real bank batch has and this one does not:
 
 | Gap | Today | Closed by |
 |-----|-------|-----------|
+| Proof that the input is complete | The job accepts a transaction file with half of its records missing | Input control |
+| Changes to accounts | Accounts are loaded once. No program opens, closes or freezes one | Account maintenance |
 | Db2, the usual database next to COBOL on a mainframe | Embedded SQL has run on Oracle only | Posting in Db2 |
 | Weekends and holidays | Every calendar day is a business day | Business calendar |
 | Month end | Interest is added to the balance every day, and customers get no statement | Month end |
+| Accounting | The movements never reach a general ledger | Ledger extract |
 | Known limits under load | The tests use 20 accounts and about 100 transactions a day | Volume |
 
 ## Order
 
-| Order | Work | Depends on |
-|-------|------|------------|
-| 1 | Finish what is open: reject limit in STEP30, the parallel run on the RAC lab, an article | The lab, for the parallel run |
-| 2 | Post the day in Db2 | A short trial that decides if it goes ahead |
-| 3 | Business calendar | Nothing |
-| 4 | Month end: accrued interest and statements | Business calendar |
-| 5 | Volume | Nothing; more useful after Db2 and month end |
+| Order | Work | Size | Depends on |
+|-------|------|------|------------|
+| 1 | Finish what is open: reject limit in STEP30, the parallel run on the RAC lab, an article | Small | The lab, for the parallel run |
+| 2 | Input control | Small | Nothing |
+| 3 | Post the day in Db2 | Medium | A short trial that decides if it goes ahead |
+| 4 | Account maintenance | Medium | Nothing |
+| 5 | Business calendar | Medium | Nothing |
+| 6 | Month end: accrued interest and statements | Large | Business calendar, account maintenance |
+| 7 | Ledger extract | Small | Nothing; includes accrued interest if month end is done |
+| 8 | Volume | Medium | Nothing; more useful after Db2 and month end |
 
-Db2 comes first because it closes the largest gap and changes no business rule. The calendar and month end change rules that the
-companion project also uses, so they come later and together.
+The reject limit and input control come first: they are small, and both close a way for a bad file to end in a closed day.
+Db2 follows because it is the largest gap in technique and changes no rule. The calendar and month end change how interest
+is calculated, which the companion project also uses, so they come later and together.
+
+The work can stop after any row and leave a complete system. Rows 1 to 4 are the most useful ones.
 
 ## 1. Finish what is open
 
@@ -64,7 +73,23 @@ as R006 or R007, and the job still closed the day with RC 4.
   a clean FILE STATUS on a full disk, or the restart after `kill -9` in the middle of a unit of work.
 - **Done when:** it is published and linked from the README.
 
-## 2. Post the day in Db2
+## 2. Input control
+
+In a trial, the transaction file was cut from 109 records to 60. The job posted the 60, RECON reported that all control
+totals agree, and the day was closed. RECON proves that no step lost a record; nothing proves that the file was complete when
+it arrived.
+
+- The sender delivers a small control file next to the transactions: business date, number of records and total amount. A
+  hash total of the account numbers, the sum of a field that is never summed otherwise, also catches a changed account.
+- It is a file of its own, with a new copybook. A trailer record inside the transaction file would change `TXNREC`, which is
+  a contract with the companion project.
+- TXNVALID compares the control file with what it read. A difference is RC 8, before anything is posted.
+- The control file is required. If it were optional, a lost control file would switch the check off.
+- `tools/gen_data.py` writes it, and the z/OS job gets the DD statement.
+- **Done when:** a cut file, a file of another day, a changed amount and a changed account each end with RC 8 in STEP10 with
+  the master unchanged, and a missing control file ends with RC 12.
+
+## 3. Post the day in Db2
 
 SQLPOST again, on Db2. The comparison between Oracle and Db2 in [embedded-sql.md](embedded-sql.md) comes from the
 documentation today; this work replaces it with results.
@@ -84,7 +109,24 @@ documentation today; this work replaces it with results.
 - **Done when:** the parallel run on Db2 ends without a difference, also after a kill, and the Db2 column of the
   comparison table says which lines were seen in a test.
 
-## 3. Business calendar
+## 4. Account maintenance
+
+The master is loaded once and then only its balances change. A bank opens, closes and freezes accounts every day. This is
+also the classic master file update: add, change and close records of an indexed file from a file of requests.
+
+- A new program, ACCTMNT, runs after the day is opened and before TXNVALID, so an account opened today can receive a deposit
+  today.
+- Requests: open an account, freeze it, release it, close it, change its interest rate.
+- Rules to add to [business-rules.md](business-rules.md), with their own reason codes: an account id exists only once; an
+  account closes only with a balance of zero; a closed account never opens again and is never deleted.
+- Every accepted request writes an audit record with the values before and after.
+- The step updates the master in place, so it needs a backup before it and its place in the restart rules, on Linux and in
+  the JCL. RECON checks: accounts at the open + opened today = accounts at the close.
+- The daily load into Oracle already adds and updates accounts. The audit file gets a table of its own.
+- **Done when:** one account is opened, used, frozen, released, emptied and closed over several days; every refused request
+  has its reason code; and a failure in the middle of the step, after a restart, ends with the same files as a run without it.
+
+## 5. Business calendar
 
 Today a day can be neither skipped nor repeated, and every date is a business day. A bank does not run its posting on
 Sunday, but it pays interest for Sunday.
@@ -98,7 +140,7 @@ Sunday, but it pays interest for Sunday.
 - **Done when:** two weeks with a weekend and a holiday run in a row, the interest of a Friday matches a calculation by
   hand, and a run on a holiday is refused with RC 8.
 
-## 4. Month end
+## 6. Month end
 
 Two jobs that most banks run once a month, and the first use of the archived files of several days.
 
@@ -117,7 +159,26 @@ Two jobs that most banks run once a month, and the first use of the archived fil
   the month before and closes with the balance on the master; and the interest paid agrees with an independent Python
   model.
 
-## 5. Volume
+## 7. Ledger extract
+
+Every movement of a customer account has another side in the books of the bank. This job hands the day over to a general
+ledger, the way batch systems usually feed each other.
+
+- A new program reads the journal and writes one line per branch, ledger account and side:
+
+  | Movement | Debit | Credit |
+  |----------|-------|--------|
+  | Deposit | Cash | Customer deposits |
+  | Withdrawal | Customer deposits | Cash |
+  | Fee | Customer deposits | Fee income |
+  | Interest | Interest expense | Customer deposits |
+
+- The file has a header with the business date and a trailer with the count and the totals, so that its reader can do what
+  section 2 does for our own input.
+- **Done when:** debits equal credits for every branch, and the net change of customer deposits equals the change of the
+  total balance of the master.
+
+## 8. Volume
 
 The question is where the time goes and which limit is reached first, not a record.
 
@@ -138,10 +199,20 @@ the database for every statement, is the more interesting one.
 project and rewrites INTCALC in Java.
 
 - It is fixed to one commit of this repository, so nothing changes there until it is updated on purpose.
-- Db2, volume and the limit in STEP30 do not change a layout or an amount. A day that ends with RC 4 today could end with
+- Input control needs a second file from whoever delivers the transactions, so the companion project must write it before it
+  moves to that version.
+- Account maintenance adds accounts and changes their status during the day. The companion project loads them from the
+  master, so its layout stays the same.
+- Db2, volume, the ledger extract and the limit in STEP30 do not change a layout or an amount. A day that ends with RC 4 today could end with
   RC 8 after the limit.
 - The calendar and month end change how interest is calculated. The Java version should first be proven equal to today's INTCALC. The
   new rules then go into both, and the same comparison is run again.
+
+## Ideas without a place in the order
+
+- **Reversal of a posted transaction**, with a link to the original. It needs a new transaction type.
+- **Dormant accounts:** a report of accounts without a customer transaction for a year (`ACCT-LAST-TXN-DATE` is there).
+- **Parameters in a file:** the reject limits are constants in the programs, so a change needs a compile.
 
 ## Not planned
 
