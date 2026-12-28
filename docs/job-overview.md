@@ -25,7 +25,7 @@ every day:  DAYCTL ─► TXNVALID ─► TXNSORT ─► ACCTUPDT ─► INTCALC
 | Step   | Program | Purpose | Input (DD) | Output (DD) |
 |--------|---------|---------|------------|-------------|
 | STEP05 | DAYCTL `OPEN` | Open the business day: it must follow the last closed day, with the same balance | DAYCTL, ACCTMAST | DAYCTL |
-| STEP10 | TXNVALID | Validate transactions, split them into valid and reject files | TXNIN, ACCTMAST | TXNVAL, TXNREJ, CTLTOT |
+| STEP10 | TXNVALID | Validate transactions, check the file against its control record, split it into valid and reject files | TXNIN, TXNCTL, ACCTMAST | TXNVAL, TXNREJ, CTLTOT |
 | STEP20 | TXNSORT | Sort transactions by account, date, time (SORT statement) | TXNVAL | TXNSRT |
 | STEP25 | (backup) | Back up the files STEP30 updates in place, like IDCAMS REPRO | ACCTMAST, TXNREJ, CTLTOT, JOURNAL | `backup/STEP25/` |
 | STEP30 | ACCTUPDT | Post transactions to the master, reject insufficient funds and duplicate IDs | TXNSRT, ACCTMAST | ACCTMAST, JOURNAL, TXNREJ, CTLTOT |

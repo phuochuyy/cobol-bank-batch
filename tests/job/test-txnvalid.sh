@@ -9,10 +9,14 @@ status=0
 export DD_ACCTIN="$ROOT/data/accounts.txt" DD_ACCTMAST="$T/acctmast.dat"
 "$ROOT/bin/acctload" 20261214 > "$T/acctload.log" 2>&1
 
-# run NAME INPUT [BUSINESS_DATE]: prints the return code
+# run NAME INPUT [BUSINESS_DATE]: prints the return code. The control record is
+# made from INPUT, unless CONTROL names another one.
 run() {
   local rc=0
   export DD_TXNIN="$2" DD_TXNVAL="$T/$1.val" DD_TXNREJ="$T/$1.rej" DD_CTLTOT="$T/$1.ctl"
+  export DD_TXNCTL="$T/$1.txnctl"
+  if [[ -n ${CONTROL-} ]]; then DD_TXNCTL=$CONTROL
+  elif [[ -f $2 ]]; then "$ROOT/tools/txnctl.py" "${3:-20261214}" "$2" "$DD_TXNCTL"; fi
   "$ROOT/bin/txnvalid" "${3-20261214}" > "$T/$1.log" 2>&1 || rc=$?
   echo "$rc"
 }
@@ -86,6 +90,33 @@ expect "line too long" "$(run long "$T/long.txt")" 12
 { good; good | sed 's/ATM/A\x01M/'; } > "$T/badchar.txt"
 expect "invalid character" "$(run badchar "$T/badchar.txt")" 12
 expect "missing business date" "$(run nodate "$T/allgood.txt" "")" 12
+
+# ---- Input control ---------------------------------------------------
+# The control record of the sample file, with files that are not that file
+SAMPLE="$ROOT/data/transactions.txt"
+differs() { sed -nE 's/^TXNVALID: CONTROL ([A-Z]+) differs$/\1/p' "$T/$1.log" | xargs; }
+control() {  # NAME INPUT RC FIELDS
+  expect "control: $1" "$(CONTROL=${CONTROL-$ROOT/data/transactions.ctl} run "$1" "$2") $(differs "$1")" "$3 $4"
+}
+expect "control: gen_data.py and txnctl.py agree" \
+  "$("$ROOT/tools/txnctl.py" 20261214 "$SAMPLE" /dev/stdout)" "$(cat "$ROOT/data/transactions.ctl")"
+control sample "$SAMPLE" 4 ""
+head -60 "$SAMPLE" > "$T/cut.txt"
+control cut "$T/cut.txt" 8 "COUNT AMOUNT HASH"
+control nothing-left "$T/empty.txt" 8 "COUNT AMOUNT HASH"
+{ cat "$SAMPLE"; good; } > "$T/added.txt"
+control added "$T/added.txt" 8 "COUNT AMOUNT HASH"
+sed -E '1s/^(.{35})./\1X/' "$SAMPLE" > "$T/amount.txt"
+control amount "$T/amount.txt" 8 "AMOUNT"
+sed -E '1s/^(.{12}).{10}/\11000000020/' "$SAMPLE" > "$T/account.txt"
+control account "$T/account.txt" 8 "HASH"
+sed 's/^20261214/20261213/' "$ROOT/data/transactions.ctl" > "$T/otherday.txnctl"
+CONTROL="$T/otherday.txnctl" control other-day "$SAMPLE" 8 "DATE"
+CONTROL="$T/does-not-exist" control missing-control "$SAMPLE" 12 ""
+CONTROL="$T/empty.txt" control empty-control "$SAMPLE" 12 ""
+sed 's/^2026/2O26/' "$ROOT/data/transactions.ctl" > "$T/damaged.txnctl"
+CONTROL="$T/damaged.txnctl" control damaged-control "$SAMPLE" 12 ""
+
 DD_ACCTMAST="$T/does-not-exist"
 expect "missing master" "$(run nomaster "$T/allgood.txt")" 12
 exit $status

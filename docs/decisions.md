@@ -47,6 +47,10 @@ No `BOOLEAN` columns and no `IF EXISTS`. **Why:** the tests use Oracle Free (23a
 Oracle supports the precompiler only with Micro Focus COBOL. It works with GnuCOBOL and the settings in
 [embedded-sql.md](embedded-sql.md). **Risk accepted:** a later version may stop working, so 19.33 is pinned.
 
+## 12. The control record is a file of its own
+A trailer record inside the transaction file is also common. **Why not:** it would change `TXNREC`, which the companion
+project shares, and every program that reads the file would have to skip it.
+
 ## Out of scope
 Online transactions (CICS) and a user interface belong to the companion project. Transfers between accounts and several
 currencies are not planned ([ROADMAP.md](ROADMAP.md)).

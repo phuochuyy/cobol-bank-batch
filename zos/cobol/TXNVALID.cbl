@@ -6,14 +6,17 @@
       * The rules themselves (R001-R005) are in subprogram VALIDTXN.
       *
       * Input : TXNIN    (LINE SEQUENTIAL, copybook TXNREC)
+      *         TXNCTL   (LINE SEQUENTIAL, copybook TXNCTL)
       *         ACCTMAST (INDEXED, key ACCT-ID, copybook ACCTREC)
       * Output: TXNVAL   (LINE SEQUENTIAL, copybook TXNREC)
       *         TXNREJ   (LINE SEQUENTIAL, copybook REJREC)
       *         CTLTOT   (LINE SEQUENTIAL, copybook CTLREC)
       * RC    : 0  all transactions are valid
       *         4  some were rejected, or the input is empty
-      *         8  reject rate is above the limit
-      *         12 bad business date or unexpected FILE STATUS
+      *         8  reject rate is above the limit, or the input is not
+      *            the file that the control record describes
+      *         12 bad business date, damaged control record or
+      *            unexpected FILE STATUS
       *================================================================*
        IDENTIFICATION DIVISION.
        PROGRAM-ID. TXNVALID.
@@ -24,6 +27,9 @@
            SELECT TXNIN-FILE ASSIGN TO "TXNIN"
                ORGANIZATION IS SEQUENTIAL
                FILE STATUS IS WS-TXNIN-STATUS.
+           SELECT TXNCTL-FILE ASSIGN TO "TXNCTL"
+               ORGANIZATION IS SEQUENTIAL
+               FILE STATUS IS WS-TXNCTL-STATUS.
            SELECT ACCTMAST-FILE ASSIGN TO "ACCTMAST"
                ORGANIZATION IS INDEXED
                ACCESS MODE IS RANDOM
@@ -45,6 +51,10 @@
            RECORDING MODE IS F
            BLOCK CONTAINS 0 RECORDS.
            COPY TXNREC.
+       FD  TXNCTL-FILE
+           RECORDING MODE IS F
+           BLOCK CONTAINS 0 RECORDS.
+           COPY TXNCTL.
        FD  ACCTMAST-FILE.
            COPY ACCTREC.
        FD  TXNVAL-FILE
@@ -67,6 +77,8 @@
            05  WS-TXNIN-STATUS         PIC X(2).
                88  TXNIN-OK                      VALUE "00".
                88  TXNIN-EOF                     VALUE "10".
+           05  WS-TXNCTL-STATUS        PIC X(2).
+               88  TXNCTL-OK                     VALUE "00".
            05  WS-ACCTMAST-STATUS      PIC X(2).
                88  ACCTMAST-OK                   VALUE "00".
                88  ACCTMAST-NOT-FOUND            VALUE "23".
@@ -92,6 +104,18 @@
            05  WS-REJECT-COUNT         PIC 9(9)      COMP-3 VALUE 0.
            05  WS-REJECT-AMOUNT        PIC S9(15)V99 COMP-3 VALUE 0.
 
+      * What the sender says the input holds, saved from TXNCTL
+       01  WS-CONTROL.
+           05  WS-CONTROL-DATE         PIC X(8).
+           05  WS-CONTROL-COUNT        PIC 9(9)      COMP-3.
+           05  WS-CONTROL-AMOUNT       PIC S9(15)V99 COMP-3.
+           05  WS-CONTROL-HASH         PIC 9(18)     COMP-3.
+       01  WS-READ-HASH                PIC 9(18)     COMP-3 VALUE 0.
+       01  WS-ACCT-NUMBER              PIC 9(10).
+       01  WS-CONTROL-RESULT           PIC X(1)      VALUE "Y".
+           88  CONTROL-AGREES                        VALUE "Y".
+           88  CONTROL-DIFFERS                       VALUE "N".
+
       * Amount of the current record, 0 when it is not numeric
        01  WS-TXN-AMOUNT               PIC S9(15)V99 COMP-3 VALUE 0.
 
@@ -109,6 +133,7 @@
        0000-MAIN.
            PERFORM 1000-INIT
            PERFORM 2000-PROCESS UNTIL TXNIN-EOF
+           PERFORM 2900-CHECK-CONTROL
            PERFORM 3000-WRITE-TOTALS
            PERFORM 9000-TERM
            GOBACK.
@@ -132,6 +157,7 @@
                MOVE WS-TXNIN-STATUS TO WS-ABORT-STATUS
                PERFORM 9900-ABORT
            END-IF
+           PERFORM 1100-READ-CONTROL
            OPEN INPUT ACCTMAST-FILE
            IF NOT ACCTMAST-OK
                MOVE "OPEN ACCTMAST" TO WS-ABORT-ACTION
@@ -152,6 +178,25 @@
 
            PERFORM 8000-READ-TXNIN.
 
+       1100-READ-CONTROL.
+      *    Required: a missing file must not switch the check off
+           MOVE "OPEN TXNCTL" TO WS-ABORT-ACTION
+           OPEN INPUT TXNCTL-FILE
+           PERFORM 8400-CHECK-TXNCTL
+           MOVE "READ TXNCTL" TO WS-ABORT-ACTION
+           READ TXNCTL-FILE
+           PERFORM 8400-CHECK-TXNCTL
+           IF TCT-REC IS NOT NUMERIC
+               DISPLAY "TXNVALID: the control record is damaged"
+               MOVE 12 TO RETURN-CODE
+               GOBACK
+           END-IF
+           MOVE TCT-DATE   TO WS-CONTROL-DATE
+           MOVE TCT-COUNT  TO WS-CONTROL-COUNT
+           MOVE TCT-AMOUNT TO WS-CONTROL-AMOUNT
+           MOVE TCT-HASH   TO WS-CONTROL-HASH
+           CLOSE TXNCTL-FILE.
+
        2000-PROCESS.
            IF TXN-AMOUNT IS NUMERIC
                MOVE TXN-AMOUNT TO WS-TXN-AMOUNT
@@ -159,6 +204,10 @@
                MOVE 0 TO WS-TXN-AMOUNT
            END-IF
            ADD WS-TXN-AMOUNT TO WS-READ-AMOUNT
+           IF TXN-ACCT-ID IS NUMERIC
+               MOVE TXN-ACCT-ID TO WS-ACCT-NUMBER
+               ADD WS-ACCT-NUMBER TO WS-READ-HASH
+           END-IF
 
            PERFORM 2100-LOOKUP-ACCOUNT
            CALL "VALIDTXN" USING TXN-REC VALID-PARMS
@@ -202,6 +251,24 @@
            PERFORM 8200-CHECK-TXNREJ
            ADD 1 TO WS-REJECT-COUNT
            ADD WS-TXN-AMOUNT TO WS-REJECT-AMOUNT.
+
+       2900-CHECK-CONTROL.
+           IF WS-CONTROL-DATE NOT = WS-BUSINESS-DATE
+               DISPLAY "TXNVALID: CONTROL DATE differs"
+               SET CONTROL-DIFFERS TO TRUE
+           END-IF
+           IF WS-CONTROL-COUNT NOT = WS-READ-COUNT
+               DISPLAY "TXNVALID: CONTROL COUNT differs"
+               SET CONTROL-DIFFERS TO TRUE
+           END-IF
+           IF WS-CONTROL-AMOUNT NOT = WS-READ-AMOUNT
+               DISPLAY "TXNVALID: CONTROL AMOUNT differs"
+               SET CONTROL-DIFFERS TO TRUE
+           END-IF
+           IF WS-CONTROL-HASH NOT = WS-READ-HASH
+               DISPLAY "TXNVALID: CONTROL HASH differs"
+               SET CONTROL-DIFFERS TO TRUE
+           END-IF.
 
        3000-WRITE-TOTALS.
            MOVE "READ" TO CTL-TOTAL-NAME
@@ -263,6 +330,12 @@
                PERFORM 9900-ABORT
            END-IF.
 
+       8400-CHECK-TXNCTL.
+           IF NOT TXNCTL-OK
+               MOVE WS-TXNCTL-STATUS TO WS-ABORT-STATUS
+               PERFORM 9900-ABORT
+           END-IF.
+
        9000-TERM.
            CLOSE TXNIN-FILE
            CLOSE ACCTMAST-FILE
@@ -278,6 +351,9 @@
 
       *    Cross-multiplied to avoid rounding: rejected / read > limit%
            EVALUATE TRUE
+               WHEN CONTROL-DIFFERS
+                   DISPLAY "TXNVALID: this is not the file sent"
+                   MOVE 8 TO RETURN-CODE
                WHEN WS-READ-COUNT = 0
                    DISPLAY "TXNVALID: no transactions in the input"
                    MOVE 4 TO RETURN-CODE

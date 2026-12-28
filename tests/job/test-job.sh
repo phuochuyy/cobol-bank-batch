@@ -36,6 +36,7 @@ input() { mkdir -p "$T/$1"; cp "$ROOT/data/accounts.txt" "$T/$1/"; export DATA_D
 # ---- A day without transactions --------------------------------------
 input no-txns-data
 : > "$DATA_DIR/transactions.txt"
+"$ROOT/tools/txnctl.py" 20261214 "$DATA_DIR/transactions.txt" "$DATA_DIR/transactions.ctl"
 expect "no transactions: only a warning" "$(job no-txns)" 4
 expect "no transactions: every step runs" "$(steps no-txns)" \
   "STEP05=0 STEP10=4 STEP20=0 STEP25=0 STEP30=0 STEP35=0 STEP40=0 STEP50=0 STEP60=0 STEP65=0 STEP70=0"
@@ -53,14 +54,26 @@ input bad-data
 { cat "$ROOT/data/transactions.txt"
   for i in 1 2 3 4 5; do head -1 "$ROOT/data/transactions.txt" | sed -E "s/^.{12}(.{10})./T2612149990$i\1X/"; done
 } > "$DATA_DIR/transactions.txt"
+"$ROOT/tools/txnctl.py" 20261214 "$DATA_DIR/transactions.txt" "$DATA_DIR/transactions.ctl"
 expect "12 rejects in 114: the job stops" "$(job bad)" 8
 expect "12 rejects in 114: TXNVALID is the last step" "$(steps bad)" "STEP05=0 STEP10=8"
 expect "12 rejects in 114: the rejects are listed" "$(wc -l < "$T/bad/txn-reject.txt")" 12
 expect "12 rejects in 114: no account was changed" "$(dump bad)" "$(cat "$ROOT/data/accounts.txt")"
 # The sender delivers a corrected file
-cp "$ROOT/data/transactions.txt" "$DATA_DIR/"
+cp "$ROOT"/data/transactions.* "$DATA_DIR/"
 expect "corrected file: restart at STEP10" "$(job bad --restart STEP10)" 4
 expect "corrected file: same result as a clean run" "$(result bad)" "$(result clean)"
+
+# ---- A file that was cut on the way ----------------------------------
+input cut-data
+cp "$ROOT/data/transactions.ctl" "$DATA_DIR/"
+head -60 "$ROOT/data/transactions.txt" > "$DATA_DIR/transactions.txt"
+expect "cut file: the job stops" "$(job cut)" 8
+expect "cut file: TXNVALID is the last step" "$(steps cut)" "STEP05=0 STEP10=8"
+expect "cut file: no account was changed" "$(dump cut)" "$(cat "$ROOT/data/accounts.txt")"
+cp "$ROOT/data/transactions.txt" "$DATA_DIR/"
+expect "cut file: restart with the whole file" "$(job cut --restart STEP10)" 4
+expect "cut file: same result as a clean run" "$(result cut)" "$(result clean)"
 
 # ---- The disk fills up -----------------------------------------------
 # full_disk PROGRAM KB: from now on no file of PROGRAM can grow beyond KB.
@@ -124,6 +137,7 @@ for day in 20261215 20261216; do
   python3 "$ROOT/tools/gen_data.py" --date $day --seed "$day" --out "$T/$day" > /dev/null
 done
 : > "$T/20261216/transactions.txt"
+"$ROOT/tools/txnctl.py" 20261216 "$T/20261216/transactions.txt" "$T/20261216/transactions.ctl"
 balance() { grep "^$2$3" "$T/$1/dayctl.txt" | tail -1 | cut -c10-; }   # NAME DATE O|C
 expect "three days: day 1" "$(job days)" 4
 dump days > "$T/day1.txt"

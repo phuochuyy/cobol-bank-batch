@@ -17,6 +17,8 @@ import random
 from decimal import Decimal
 from pathlib import Path
 
+from txnctl import control_record
+
 BRANCHES = ["HN01", "HN02", "HCM1", "DN01"]
 FIRST = ["NGUYEN", "TRAN", "LE", "PHAM", "HOANG", "VU", "DANG", "BUI", "DO", "HO"]
 MIDDLE = ["VAN", "THI", "MINH", "THANH", "NGOC", "DUC", "HOANG", "QUOC"]
@@ -109,6 +111,7 @@ def main() -> None:
 
     rng.shuffle(txns)
     (out / "transactions.txt").write_text("".join(x + "\n" for x in txns))
+    (out / "transactions.ctl").write_text(control_record(args.date, txns))
     print(f"wrote {len(accounts)} accounts and {len(txns)} transactions to {out}/")
 
 

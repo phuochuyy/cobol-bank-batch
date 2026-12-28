@@ -15,3 +15,4 @@ work/
 
 # Downloaded tools (COBOL Check, Oracle Instant Client)
 .tools/
+__pycache__/

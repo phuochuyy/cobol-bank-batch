@@ -38,6 +38,7 @@ mkdir -p "$WORK"
 # ---- DD statements ---------------------------------------------------
 export DD_DAYCTL="$WORK/dayctl.txt"
 export DD_TXNIN="$DATA/transactions.txt"
+export DD_TXNCTL="$DATA/transactions.ctl"
 export DD_ACCTMAST="$WORK/acctmast.dat"
 export DD_TXNVAL="$WORK/txn-valid.dat"
 export DD_TXNREJ="$WORK/txn-reject.txt"

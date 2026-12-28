@@ -54,7 +54,7 @@ printf '#!/usr/bin/env bash\nrc=0\n"%s" "$@" || rc=$?\n[[ -f $DD_EODRPT ]] && py
 chmod +x "$T/bin/brrpt"
 
 # Line ends dropped: records of a fixed length, as in a data set
-for f in accounts transactions; do tr -d '\n' < "$ROOT/data/$f.txt" > "$T/data/$f.txt"; done
+for f in accounts.txt transactions.txt transactions.ctl; do tr -d '\n' < "$ROOT/data/$f" > "$T/data/$f"; done
 
 run_job() {  # WORK_DIR BIN_DIR DATA_DIR: prints the max RC
   local rc=0
@@ -136,7 +136,7 @@ statements() {
 jcl_lrecl() {  # LAST QUALIFIER: every LRECL given for a data set with it
   statements | grep -E "DSN=[^,]*\.$1(\(|,)" | grep -oP 'LRECL=\K[0-9]+' | sort -u | xargs
 }
-for pair in TXNIN:53 TXNVAL:53 TXNSRT:53 TXNREJ:97 JOURNAL:86 CTLTOT:51 DAYCTL:36 \
+for pair in TXNIN:53 TXNCTL:52 TXNVAL:53 TXNSRT:53 TXNREJ:97 JOURNAL:86 CTLTOT:51 DAYCTL:36 \
             ACCTIN:77 ACCTOUT:77 ACCTMAST:75 EODRPT:121; do
   dsn=${pair%:*} lrecl=${pair#*:}
   check "LRECL of $dsn is $lrecl" "[[ '$(jcl_lrecl "$dsn")' == $lrecl ]]"

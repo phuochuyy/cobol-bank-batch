@@ -2,6 +2,10 @@
 
 What was added, by date. The project has no numbered releases. Planned work is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
+## 2026-12-28
+- Input control: TXNVALID compares the transaction file with a control record from its sender, and stops the job when a
+  record is missing, added or changed.
+
 ## 2026-12-25
 - Embedded SQL: ACCTSQL and SQLPOST, with commit intervals, checkpoint and restart.
 - The parallel run, which compares SQLPOST with ACCTUPDT row by row.

@@ -4,7 +4,8 @@ The system is written for GnuCOBOL, but it is meant to run on z/OS with IBM Ente
 This page describes the z/OS version, how to run it, and what differs between the two compilers.
 
 **Status:** the whole job runs on IBM Z Xplore (z/OS, Enterprise COBOL 6.5). EODBATCH ends with RC 4, like the
-GnuCOBOL job, and every output equals that of the GnuCOBOL run. [First run on IBM Z Xplore](#first-run-on-ibm-z-xplore)
+GnuCOBOL job, and every output equals that of the GnuCOBOL run. That run was made before the input control (`TXNCTL`) was
+added; the new version has only been tested under GnuCOBOL. [First run on IBM Z Xplore](#first-run-on-ibm-z-xplore)
 lists what the first run found.
 
 ## What is in `zos/`
@@ -46,6 +47,7 @@ zowe files upload dir-to-pds copybooks "Z12345.BANK.COPYLIB"
 zowe files upload dir-to-pds zos/jcl   "Z12345.BANK.JCL"
 zowe files upload file-to-data-set data/accounts.txt     "Z12345.BANK.ACCTIN"
 zowe files upload file-to-data-set data/transactions.txt "Z12345.BANK.TXNIN"
+zowe files upload file-to-data-set data/transactions.ctl "Z12345.BANK.TXNCTL"
 
 # 3. Compile, load the master (opening date 20261213), run the day 20261214
 zowe jobs submit data-set "Z12345.BANK.JCL(COMPILE)"  --wait-for-output

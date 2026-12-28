@@ -169,6 +169,7 @@ for day in 20261215 20261216; do
   python3 "$ROOT/tools/gen_data.py" --date $day --seed "$day" --out "$T/$day" > /dev/null
 done
 : > "$T/20261216/transactions.txt"
+"$ROOT/tools/txnctl.py" 20261216 "$T/20261216/transactions.txt" "$T/20261216/transactions.ctl"
 init days
 expect "three days: day 1" "$(eod days 20261214) $(par day1 days 20261214 --reset)" "4 4"
 expect "three days: day 2" "$(DATA_DIR="$T/20261215" eod days 20261215) $(par day2 days 20261215)" "4 4"

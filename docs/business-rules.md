@@ -55,7 +55,7 @@ A transaction gets one code only. The rules are checked in code order and the fi
 |----|---------|---------|
 | 0  | Normal | |
 | 4  | Warning, the job continues | Some transactions were rejected |
-| 8  | Error, the job stops | Reject rate > 10%, or reconciliation mismatch |
+| 8  | Error, the job stops | Reject rate > 10%, input that differs from its control record, or reconciliation mismatch |
 | 12 | Severe error | Unexpected FILE STATUS when opening or reading a file |
 | 16 | Abend | A program crashed |
 
@@ -75,6 +75,18 @@ ACCTLOAD skips invalid and duplicate accounts (the first record for an ID wins),
 It also ends with RC = 8 when no account was loaded: the batch must not run on an incomplete master.
 
 ## 5. Control totals and reconciliation
+
+### Input control
+
+The sender delivers a control record (copybook `TXNCTL`) with the transaction file: business date, number of records,
+total amount, and the sum of the account numbers. That last one is a *hash total*: it means nothing by itself, but it
+changes when an account number changes. A field that is not numeric counts as 0.
+
+TXNVALID compares it with the business date and with what it read. Any difference is RC = 8 in STEP10, before anything is
+posted. A control file that is missing, empty or not numeric is RC = 12: it is required, because a lost control file must
+not switch the check off. Two transactions that swap their accounts are not detected, since every total stays the same.
+
+### Totals of the steps
 
 Each step writes its record counts and amount totals to CTLTOT (copybook `CTLREC`), one record per total.
 TXNVALID creates the file and the later steps append to it. The totals:
