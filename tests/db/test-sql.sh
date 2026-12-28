@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The programs with embedded SQL (docs/PLAN.md M10). ACCTSQL unloads the same
+# The programs with embedded SQL (docs/embedded-sql.md). ACCTSQL unloads the same
 # file as ACCTDUMP. SQLPOST posts the day in Oracle with the same result as
 # ACCTUPDT, for any commit interval, and also when it is killed halfway and
 # started again.

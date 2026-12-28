@@ -2,7 +2,7 @@
       * VALIDPRM - Parameters of the VALIDTXN subprogram
       *                                              Length: 54 bytes
       *            Shared contract with cobol-bank-modernization:
-      *            change it only together with docs/PLAN.md.
+      *            change it only together with docs/business-rules.md.
       *================================================================*
        01  VALID-PARMS.
       *    Input, set by the caller

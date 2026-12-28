@@ -430,7 +430,7 @@
                    MOVE 3 TO WS-SUB
                    MOVE "FEE" TO WS-TYPE-NAME
                    COMPUTE WS-SIGNED-AMOUNT = 0 - JRN-AMOUNT
-      *            Only a fee may do this, see PLAN.md 3.2
+      *            Only a fee may do this, see business-rules.md
                    IF JRN-BALANCE-AFTER < 0
                        MOVE "OVERDRAWN BY FEE" TO ML-NOTE
                    END-IF

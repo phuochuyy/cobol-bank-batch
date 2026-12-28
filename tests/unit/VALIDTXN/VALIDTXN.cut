@@ -1,4 +1,4 @@
-      * Reject rules R001-R005, docs/PLAN.md section 3.1.
+      * Reject rules R001-R005, docs/business-rules.md section 1.
       * Every test case starts from a valid transaction and breaks it.
 
            TestSuite "VALIDTXN: reject rules"

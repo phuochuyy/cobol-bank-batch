@@ -88,14 +88,14 @@ unit:
 test: all
 	tests/run-tests.sh
 
-# Load the business day into Oracle and reconcile it there (docs/PLAN.md M9). The
+# Load the business day into Oracle and reconcile it there (docs/db-mapping.md). The
 # connection comes from DB_USER, DB_SERVICE and DB_PASSWORD_FILE; DB_RUN runs the
 # Oracle client somewhere else (see scripts/load-db.sh).
 db: all
 	scripts/load-db.sh $(BUSINESS_DATE)
 
 # Post the business day again in Oracle with SQLPOST and compare it with ACCTUPDT
-# (docs/PLAN.md M10). Same connection variables as make db, and SQL_SERVICE when the
+# (docs/embedded-sql.md). Same connection variables as make db, and SQL_SERVICE when the
 # programs reach the database at another address than DB_RUN does.
 parallel: all sql
 	scripts/parallel-run.sh $(BUSINESS_DATE) || [ $$? -eq 4 ]

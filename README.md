@@ -217,18 +217,21 @@ tests/zos/        checks of the z/OS version that run on Linux
 tests/db/         the Oracle load with damaged feeds, and SQLPOST killed and restarted
 tests/models/     independent Python models of posting, interest and the report
 tests/expected/   golden files for the regression test
-docs/             plan, job overview, testing, z/OS notes, database mapping
+docs/             business rules, design decisions, job overview, testing, z/OS and database notes, roadmap
 ```
 
 ## Documentation
 
 - [docs/job-overview.md](docs/job-overview.md): the job steps and data flow
-- [docs/PLAN.md](docs/PLAN.md): business rules, reason codes, return codes and milestones
+- [docs/business-rules.md](docs/business-rules.md): reason codes, posting, interest, return codes, control totals
+- [docs/decisions.md](docs/decisions.md): why the system is built this way
 - [docs/interest-check.md](docs/interest-check.md): interest calculated by hand, and why banker's rounding matters
 - [docs/testing.md](docs/testing.md): the test levels
 - [docs/zos-notes.md](docs/zos-notes.md): running on z/OS, and how GnuCOBOL and Enterprise COBOL differ
 - [docs/db-mapping.md](docs/db-mapping.md): every field of the files mapped to an Oracle column, and the conversion rules
 - [docs/embedded-sql.md](docs/embedded-sql.md): the programs with embedded SQL, checkpoint and restart, Oracle and DB2
 - [docs/oracle-run.md](docs/oracle-run.md): the run on Oracle 19c RAC with Data Guard and TDE
+- [docs/ROADMAP.md](docs/ROADMAP.md): what comes next, in what order, and why
+- [CHANGELOG.md](CHANGELOG.md): what was added, by date
 - [cobol-bank-modernization](https://github.com/phuochuyy/cobol-bank-modernization): the companion project that parses
   the copybooks, wraps the logic in a REST API, rewrites interest calculation in Java and runs the batch on Kubernetes

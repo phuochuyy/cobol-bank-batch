@@ -3,7 +3,7 @@
 Three accounts from the sample run of 2026-12-14, one for each savings rate, calculated by hand and compared with
 INTCALC. `tests/job/test-interest.sh` checks that the program still gives the results in these tables.
 
-Rule (PLAN.md 3.3): interest = balance × annual rate (%) / 100 / 365 = balance × rate / 36500, rounded once, at the
+Rule ([business-rules.md](business-rules.md), section 3): interest = balance × annual rate (%) / 100 / 365 = balance × rate / 36500, rounded once, at the
 end, to 2 decimals with banker's rounding.
 
 | Account | Balance after posting | Rate (%) | Balance × rate | ÷ 36500 | Interest | New balance |

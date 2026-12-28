@@ -1,4 +1,4 @@
-      * Unit tests of INTCALC, docs/PLAN.md section 3.3.
+      * Unit tests of INTCALC, docs/business-rules.md section 3.
       * Expect checks a field. Verify checks how often a mocked
       * paragraph, one that is replaced for the test, was performed.
       * At 3.65% the interest is exactly balance / 10000.

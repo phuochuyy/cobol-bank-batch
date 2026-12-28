@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Parallel run (docs/PLAN.md M10): post the business day a second time, in Oracle
+# Parallel run (docs/embedded-sql.md): post the business day a second time, in Oracle
 # with SQLPOST, and compare the result with what ACCTUPDT did to the files.
 #
 #   scripts/parallel-run.sh BUSINESS_DATE [--commit N] [--reset]

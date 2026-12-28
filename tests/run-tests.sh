@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run all tests: the tests/*/test-*.sh scripts, then a regression test that runs
 # the full job on the sample data and compares its outputs with the golden
-# files in tests/expected/ (added from milestone M5 on, see docs/PLAN.md).
+# files in tests/expected/.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 

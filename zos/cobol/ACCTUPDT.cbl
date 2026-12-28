@@ -243,7 +243,7 @@
                        MOVE "R006" TO WS-REASON-CODE
                        MOVE "INSUFFICIENT FUNDS" TO WS-REASON-TEXT
                    END-IF
-      *        A fee is always taken, even below zero (PLAN.md 3.2)
+      *        A fee is taken even below zero (business-rules.md)
                WHEN TXN-FEE
                    SUBTRACT TXN-AMOUNT FROM ACCT-BALANCE
                        GIVING WS-NEW-BALANCE

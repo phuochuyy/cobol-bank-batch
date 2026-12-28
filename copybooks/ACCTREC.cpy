@@ -2,7 +2,7 @@
       * ACCTREC  - Account master record (INDEXED, key ACCT-ID)
       *            File: ACCTMAST                    Length: 75 bytes
       *            Shared contract with cobol-bank-modernization:
-      *            change it only together with docs/PLAN.md.
+      *            change it only together with docs/business-rules.md.
       *================================================================*
        01  ACCT-REC.
            05  ACCT-ID                 PIC X(10).

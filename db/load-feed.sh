@@ -5,7 +5,7 @@
 # server. The connection comes from the environment:
 #   DB_USER, DB_SERVICE, DB_PASSWORD_FILE  see db/lib.sh
 #   DB_RESET=1        recreate the tables first (db/schema.sql); they are created anyway when they do not exist
-# Return code (PLAN.md 3.4): 0 loaded and reconciled, 8 rejected records or a reconciliation mismatch (the tables
+# Return code (docs/business-rules.md, section 4): 0 loaded and reconciled, 8 rejected records or a reconciliation mismatch (the tables
 # are unchanged when the load failed), 12 missing feed file or no connection.
 set -u
 FEED=${1:?usage: load-feed.sh FEED_DIR BUSINESS_DATE}

@@ -1,7 +1,7 @@
 # COBOL with embedded SQL
 
 Two programs work directly on Oracle tables: ACCTSQL unloads the accounts with a cursor, and SQLPOST posts the
-transactions of the day ([PLAN.md](PLAN.md), M10). This page explains how they are built, how SQLPOST restarts, and
+transactions of the day. This page explains how they are built, how SQLPOST restarts, and
 what is different on DB2 for z/OS, where most COBOL with embedded SQL runs.
 
 ## Build
@@ -29,6 +29,17 @@ export DB_USER=... DB_SERVICE=host:1521/service DB_PASSWORD_FILE=...
 make eod          # the files of the day; ACCTUPDT posts it to the master
 make parallel     # SQLPOST posts it again in Oracle, then both results are compared
 ```
+
+The backups that EODBATCH takes around STEP30 give both ends of the comparison. The master of STEP25 is the opening
+balance of SQLPOST, and the files of STEP35 are what ACCTUPDT made of it. `db/compare.sql` compares every account, journal
+row and reject in both directions (`MINUS`), and the control totals. The tables (`db/parallel.sql`) are apart from those
+of the daily load.
+
+| RC of SQLPOST | Meaning |
+|---------------|---------|
+| 0, 4 | Posted; 4 when there are rejects |
+| 8 | The day is already posted, has no opening balances, or the input is not the file of the first run |
+| 12 | SQL error, lost connection or lock timeout. Rolled back to the last commit: run it again to go on |
 
 ## Commit, checkpoint and restart
 A batch program that commits only at the end holds all its locks until then, and a failure loses all its work. One

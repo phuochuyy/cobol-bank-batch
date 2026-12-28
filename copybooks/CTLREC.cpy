@@ -1,7 +1,7 @@
       *================================================================*
       * CTLREC   - Control total record (LINE SEQUENTIAL, display)
       *            File: CTLTOT                      Length: 51 bytes
-      *            One record per total; names: see docs/PLAN.md 3.5
+      *            One record per total; see docs/business-rules.md
       *================================================================*
        01  CTL-REC.
            05  CTL-PROGRAM             PIC X(8).

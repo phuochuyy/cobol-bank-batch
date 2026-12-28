@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The database load (docs/PLAN.md M9): the files of a business day load into
+# The database load (docs/db-mapping.md): the files of a business day load into
 # Oracle, give the same files back, and reconcile in SQL. A damaged feed or a
 # changed row ends with RC 8, and a failed load leaves the tables as they were.
 #

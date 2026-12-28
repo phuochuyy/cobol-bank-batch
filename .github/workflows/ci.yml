@@ -29,7 +29,7 @@ jobs:
       - name: Regression tests
         run: make test
 
-  # M9 and M10: the database load, its SQL reconciliation and the programs with
+  # The database load, its SQL reconciliation and the programs with
   # embedded SQL, against Oracle Database Free.
   # The job container cannot reach Docker, so the client tools come from Oracle
   # Instant Client and the database runs as a service container named "oracle".

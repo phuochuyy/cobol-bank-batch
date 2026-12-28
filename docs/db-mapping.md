@@ -1,6 +1,6 @@
 # Data mapping: COBOL records to Oracle tables
 
-The mapping document of M9 (docs/PLAN.md): every field of the files of a business day, the column it goes to,
+Every field of the files of a business day, the column it goes to,
 and the rules for converting it. The DDL is in `db/schema.sql`, and the SQL\*Loader control files are in `db/*.ctl`.
 
 ## How the files reach the tables
@@ -18,6 +18,14 @@ EODBATCH files ──► scripts/load-db.sh ──► feed: work/dbfeed/YYYYMMDD
   the copybooks.
 - SQL\*Loader fills the staging tables (`TRUNCATE`, `ERRORS=0`). `db/load.sql` moves the day into the real tables,
   `db/recon.sql` checks it in the same session, and the session commits only when every check is OK.
+
+Return codes of `scripts/load-db.sh`: 0 loaded and reconciled; 8 refused date, rejected record or reconciliation
+mismatch; 12 missing feed file or no connection. Only the last day that EODBATCH closed can be loaded. A reload gives
+the same tables, and a failed load changes nothing.
+
+`db/recon.sql` repeats the checks of RECON on the tables, and adds those that need several files or several days: the
+rows of every feed file, the opening balance against the close of the day before, every movement against its amount, and
+the balance chain of every account across days (`LAG`).
 
 ## General rules
 
@@ -97,7 +105,7 @@ the date may be the reason for the reject, so a value that cannot be converted b
 | 37–44 | `TXN-DATE` 9(8) | `TXN_DATE` | `DATE` | `NULL` when not a date |
 | 45–50 | `TXN-TIME` 9(6) | `TXN_TIME` | `CHAR(6)` | |
 | 51–53 | `TXN-CHANNEL` X(3) | `CHANNEL` | `VARCHAR2(3)` | |
-| 54–57 | `REJ-REASON-CODE` X(4) | `REASON_CODE` | `CHAR(4)` | `CHECK IN ('R001',…,'R007')` (PLAN 3.1) |
+| 54–57 | `REJ-REASON-CODE` X(4) | `REASON_CODE` | `CHAR(4)` | `CHECK IN ('R001',…,'R007')` (business rules, section 1) |
 | 58–97 | `REJ-REASON-TEXT` X(40) | `REASON_TEXT` | `VARCHAR2(40)` | |
 | – | – | `REJ_DATE` | `DATE` | the business day of the load |
 

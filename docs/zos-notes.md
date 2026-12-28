@@ -1,7 +1,7 @@
 # Running on z/OS
 
-The system is written for GnuCOBOL, but it is meant to run on z/OS with IBM Enterprise COBOL as well (milestone M7 in
-[PLAN.md](PLAN.md)). This page describes the z/OS version, how to run it, and what differs between the two compilers.
+The system is written for GnuCOBOL, but it is meant to run on z/OS with IBM Enterprise COBOL as well.
+This page describes the z/OS version, how to run it, and what differs between the two compilers.
 
 **Status:** the whole job runs on IBM Z Xplore (z/OS, Enterprise COBOL 6.5). EODBATCH ends with RC 4, like the
 GnuCOBOL job, and every output equals that of the GnuCOBOL run. [First run on IBM Z Xplore](#first-run-on-ibm-z-xplore)

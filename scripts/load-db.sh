@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Database load job: runs after the end-of-day job, like a downstream feed, and
-# loads the files of the business day into Oracle (docs/PLAN.md M9).
+# loads the files of the business day into Oracle (docs/db-mapping.md).
 #
 #   scripts/load-db.sh BUSINESS_DATE
 #

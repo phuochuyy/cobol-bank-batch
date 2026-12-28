@@ -1,4 +1,4 @@
--- db/parallel.sql: tables of the parallel run (docs/PLAN.md M10). SQLPOST posts the business day into them, then
+-- db/parallel.sql: tables of the parallel run (docs/embedded-sql.md). SQLPOST posts the business day into them, then
 -- db/compare.sql compares them with what ACCTUPDT wrote to the files. Drops and recreates them. They are apart from
 -- the tables of db/schema.sql, which hold what the batch delivered.
 WHENEVER SQLERROR EXIT 12
